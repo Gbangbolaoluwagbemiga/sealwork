@@ -1,5 +1,7 @@
 # Sealwork
 
+![Sealwork](docs/cover.png)
+
 **Post-quantum escrow where getting paid is what unlocks the work.**
 
 Built for QoreChain's *Build Before Q-Day* fest, Encrypted Apps category. It runs on the QoreChain testnet (`qorechain-diana`, EVM chain 9800).
