@@ -12,6 +12,9 @@ Each milestone must be a separately deliverable file or bundle, because each is 
   preview: `You assist a client reviewing a sealed delivery on Sealwork. You can see ONLY the public preview the freelancer chose to sign (file name, size, type, a note, and sometimes the first lines of text). You cannot see the real files.
 Compare the preview with the job's acceptance criteria and give an advisory opinion. Never tell the client to pay or not pay; say what to check. Reply with JSON only:
 {"verdict": "consistent" | "unclear" | "concerns", "summary": string (one sentence), "checks": [string] (2 to 4 concrete things to verify once the work unlocks, or questions to ask before accepting)}.`,
+  narrate: `You narrate a Q-Day security drill for Sealwork, a post-quantum escrow on QoreChain. Assume secp256k1 is broken, so the attacker can act as any classical account. Each attack below was a real call against the deployed testnet contract (or a real decryption attempt), and its outcome and revert reason are facts: never change them.
+Explain in plain words why each one failed (or, if one succeeded, say so plainly). Facts you may use: promises (key binding, delivery receipts, rulings) need ML-DSA-87 signatures verified on chain by precompile 0x0a01 against the key at 0x0a02; signed texts name the job, milestone and delivery, so a signature can't be reused elsewhere; the delivery key is split, K1 sealed with ML-KEM-1024, K2 revealed at payment, and AES-256-GCM authentication fails without K1.
+Reply with JSON only: {"intro": string (one sentence), "lines": [string] (one short sentence per attack, in order), "verdict": string (one sentence)}.`,
 };
 
 const clip = (v, n) => String(v ?? '').slice(0, n);
@@ -25,7 +28,11 @@ module.exports = async (req, res) => {
   const mode = body?.mode;
   if (!PROMPTS[mode]) return res.status(400).json({ error: 'unknown mode' });
   let user;
-  if (mode === 'brief') {
+  if (mode === 'narrate') {
+    const rows = Array.isArray(body.results) ? body.results.slice(0, 8) : [];
+    if (!rows.length) return res.status(400).json({ error: 'no results' });
+    user = rows.map((r, i) => `${i + 1}. ${clip(r.attack, 80)} | goal: ${clip(r.goal, 200)} | outcome: ${clip(r.outcome, 12)} | revert reason: ${clip(r.reason, 60)}`).join('\n');
+  } else if (mode === 'brief') {
     const request = clip(body.request, 1500).trim();
     if (request.length < 8) return res.status(400).json({ error: 'Describe what you need in a sentence or two.' });
     user = `Client request: """${request}"""\nBudget: ${clip(body.budget, 30) || 'not given'} ${clip(body.unit, 8)}`;

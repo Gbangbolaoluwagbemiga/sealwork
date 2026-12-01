@@ -14,12 +14,21 @@ Built for QoreChain's *Build Before Q-Day* fest, Encrypted Apps category. It run
 
 ## Check it in 2 minutes
 
-1. **Open the app:** https://sealwork-pq.vercel.app → **Try the live demo**. You are Ada, the client.
+0. **Fastest:** https://sealwork-pq.vercel.app/#/try makes a fresh post-quantum account in your browser and walks it through a real job: fund, register, bind, post, deliver, pay and open. Each of the 7 transactions has explorer and JSON links.
+1. **Or play the personas:** https://sealwork-pq.vercel.app → **Try the live demo**. You are Ada, the client.
 2. **Post a job.** Optionally let Brief Autopilot draft it, keep the job board and Ngozi as arbiter, then click **Fund and post**.
 3. **Switch to Tunde** in the top bar, open **Job board**, then sign and apply. Switch back to Ada and **Assign**.
 4. **As Tunde, drop a file.** The browser seals it with ML-KEM-1024 and attaches a signed preview.
 5. **As Ada,** click **Try to open it now**: it stays locked. **Accept**, then as Tunde **Claim**, then as Ada **Open the delivered work**.
-6. **Verify without trusting the UI:** `npm install && npm run evidence` re-checks every claim here against the testnet (read-only, no keys). Then open **Live proof**, which tries to decrypt a paid delivery with everything public, and fails.
+6. **Attack it:** https://sealwork-pq.vercel.app/#/qday assumes secp256k1 is broken and runs real attacks against the deployed contract, impersonating the victims with `eth_call`:
+   - a swapped encryption key;
+   - a forged delivery;
+   - a forged ruling;
+   - a replay of a genuine ML-DSA-87 ruling harvested from another job;
+   - decrypting a harvested file.
+   
+   Each refusal shows the contract's revert reason, and an AI narrates the results.
+7. **Verify without trusting the UI:** `npm install && npm run evidence` re-checks every claim here against the testnet (read-only, no keys). Then open **Live proof**, which tries to decrypt a paid delivery with everything public, and fails.
 
 ---
 
@@ -144,11 +153,19 @@ Attacks the contract refused on the live network:
 | The client cancelling a job already assigned | `BadState` |
 | The client assigning someone who never applied | `BadInput` |
 
+## Mainnet plans
+
+- **Arbiter panels.** A threshold of registered arbiters (for example 2 of 3), each receiving a sealed share of K2, so no single arbiter can see or leak the work alone.
+- **Arbiter reputation.** On-chain history of rulings, timeouts and fees, shown in the arbiter dropdown.
+- **Sign In With QoreChain.** Hybrid-signed sessions for off-chain extras like notifications and saved drafts. The escrow needs no sessions today, because every action is already a signed transaction.
+- **Large files.** Ciphertext in content-addressed storage with only its hash on chain. Today deliveries ride in calldata, which caps them at about 96 KB.
+
 ## AI assistance (optional, advisory)
 
-Two small helpers run in a Vercel serverless function (`api/ai.js`). The provider key lives only in the server environment (`GROQ_API_KEY`). Without a key, the app works the same and the helpers say they are unavailable.
+Three small helpers run in a Vercel serverless function (`api/ai.js`). The provider key lives only in the server environment (`GROQ_API_KEY`). Without a key, the app works the same and the helpers say they are unavailable.
 
 - **Brief Autopilot.** Turns a rough request ("logo and Instagram templates for my bakery") into a title, acceptance criteria and milestones with suggested amounts. The client edits it before posting.
+- **Q-Day narrator.** Explains, in plain words, why each attack on the Q-Day page was refused. The refusals themselves come from the contract and the cipher.
 - **Preview check.** Compares a delivery's **public, signed preview** with the job's public brief and gives the client an advisory note: what to check once it unlocks, and questions to ask first.
 
 The AI sees only public text: the client's request, the public brief, and the preview's name, size, note and first lines. It never sees sealed files or keys, never signs, and cannot accept, pay, refund or rule. People do that, with their own post-quantum keys.
@@ -189,6 +206,8 @@ Layout:
 - `scripts/e2e.mjs`: the live run behind `e2e-report.md`.
 - `scripts/evidence.mjs`: `npm run evidence`, a read-only re-check of the README's claims against the testnet.
 - `api/ai.js`: the optional AI helpers (server-side, public data only).
+- `scripts/qday-setup.mjs`: creates the Q-Day target job between private accounts. No redeploy.
+- `src/pages/Try.jsx`, `src/pages/QDay.jsx`: the guided guest run and the attack drill.
 - `.github/workflows/ci.yml`: Foundry tests, crypto round trips, app build and the evidence check on every push.
 
 ### Design notes

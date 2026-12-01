@@ -17,5 +17,16 @@
   "proof": {
     "id": 1,
     "milestone": 0
+  },
+  "qday": {
+    "target": 7,
+    "client": "0xEa2d4A1Db88786b66eB4FF14633161171eFBA1b6",
+    "freelancer": "0x05434FCbe07FAD1CC604B6B2278dD311c8C0c433",
+    "arbiter": "0x854022Af7feA20E27B21d5fd9349c45EE9786ce5",
+    "replay": {
+      "id": 8,
+      "tx": "0x00768fe1f6af2bae0606a8199368ff958f1977c0fb741a44ae39c6dbe1e1e1f6",
+      "bps": 5000
+    }
   }
 }

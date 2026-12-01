@@ -102,7 +102,7 @@ export async function identity(W, { derive = false } = {}) {
   const tryKeys = (seed) => { const k = C.sealKeysFrom(seed); return { k, hash: keccak256(C.recipientBytes(k)) }; };
   const cached = LS.get(cacheKey);
   if (cached) { const t = tryKeys(fromHexStr(cached)); if (bound === ZERO32 || t.hash === bound) keys = t.k; }
-  if (!keys && (W.kind === 'demo' || derive || bound !== ZERO32)) {
+  if (!keys && (W.kind === 'demo' || W.kind === 'guest' || derive || bound !== ZERO32)) {
     const seed = C.seedFromSecret(await W.sealSecret());
     const t = tryKeys(seed);
     if (bound !== ZERO32 && t.hash !== bound) throw new Error('This wallet derived different encryption keys than the ones bound on chain. Use the device where you bound them.');

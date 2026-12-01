@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Briefcase, Gavel, CheckCircle2, CircleAlert, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Wallet } from 'lucide-react';
+import { ArrowRight, Briefcase, Gavel, Sparkles, CheckCircle2, CircleAlert, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.jsx';
 import { Badge } from '@/components/ui/badge.jsx';
@@ -41,6 +41,15 @@ function Connect() {
             <div><div className="font-semibold">QoreX wallet</div><div className="text-sm text-muted-foreground">{qorex ? 'Detected. Switch it to Testnet first.' : 'Not detected yet. Unlock it, or check it’s installed in this browser profile.'}</div></div>
           </div>
           {qorex ? <Button onClick={() => connect('qorex')} disabled={!!connecting}>{connecting === 'qorex' ? <Loader2 className="animate-spin" /> : <Wallet />} Connect QoreX</Button> : <div className="flex gap-2"><Button variant="secondary" onClick={retry} disabled={checking}>{checking ? <Loader2 className="animate-spin" /> : <RefreshCw />} Try again</Button><Button variant="ghost" asChild><a href="https://docs.qorechain.io/qorex" target="_blank" rel="noreferrer">Get QoreX</a></Button></div>}
+        </Card>
+      </motion.div>
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+        <Card className="mx-auto mt-4 flex max-w-2xl flex-col items-center justify-between gap-4 p-6 sm:flex-row">
+          <div className="flex items-center gap-4">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-jade-500/10 ring-1 ring-jade-500/30"><Sparkles className="h-6 w-6 text-jade-300" /></span>
+            <div><div className="font-semibold">Fresh guest account</div><div className="text-sm text-muted-foreground">New post-quantum keys made in your browser, funded on testnet, guided step by step.</div></div>
+          </div>
+          <Button variant="secondary" onClick={() => go('/try')}>Try it live <ArrowRight /></Button>
         </Card>
       </motion.div>
       <div className="my-10 flex items-center gap-4 text-xs uppercase tracking-widest text-muted-foreground"><span className="h-px flex-1 bg-white/10" />or play a persona<span className="h-px flex-1 bg-white/10" /></div>

@@ -72,6 +72,7 @@ export default function Landing({ page }) {
               )}
               </>)}
             </motion.div>
+            {!W && <motion.a initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} href="#/try" className="mt-4 inline-flex items-center gap-1.5 text-sm text-gold-300 hover:text-gold-200">Or make a fresh post-quantum account and run a real job in 5 minutes <ArrowRight className="h-4 w-4" /></motion.a>}
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-jade-400" /> ML-DSA-87 verified on chain</span>
               <span className="flex items-center gap-1.5"><Lock className="h-4 w-4 text-violet-400" /> ML-KEM-1024 sealed</span>
@@ -155,7 +156,7 @@ export default function Landing({ page }) {
         <motion.div {...fade} className="max-w-2xl">
           <Badge variant="red">Try to break it</Badge>
           <h2 className="mt-4 font-display text-4xl font-semibold tracking-tight sm:text-5xl">We attacked it on the live network.</h2>
-          <p className="mt-4 text-lg text-muted-foreground">Every one of these was sent to the deployed contract. Every one was refused, and for the right reason.</p>
+          <p className="mt-4 text-lg text-muted-foreground">Every one of these was sent to the deployed contract. Every one was refused, and for the right reason. <a href="#/qday" className="text-gold-400 hover:underline">Run the Q-Day attacks yourself →</a></p>
         </motion.div>
         <div className="mt-10 grid gap-3 md:grid-cols-2">
           {[

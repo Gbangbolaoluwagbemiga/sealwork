@@ -8,8 +8,8 @@ import { short } from '@/lib/lite.js';
 import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
 
-const APP_LINKS = [['/app', 'My jobs'], ['/board', 'Job board'], ['/new', 'Post a job'], ['/proof', 'Live proof']];
-const LINKS = [['/board', 'Job board'], ['/how-it-works', 'How it works'], ['/security', 'Security'], ['/proof', 'Live proof'], ['/faq', 'FAQ']];
+const APP_LINKS = [['/app', 'My jobs'], ['/board', 'Job board'], ['/new', 'Post a job'], ['/qday', 'Q-Day test']];
+const LINKS = [['/try', 'Try it live'], ['/board', 'Job board'], ['/how-it-works', 'How it works'], ['/qday', 'Q-Day test'], ['/security', 'Security'], ['/faq', 'FAQ']];
 const ROLE_SHORT = { client: 'Ada', freelancer: 'Tunde', arbiter: 'Ngozi' };
 
 export function Navbar({ app, path }) {
@@ -55,7 +55,7 @@ export function Navbar({ app, path }) {
           )}
           {W ? (
             <>
-              <span className="hidden items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 text-xs sm:flex"><span className={cn('h-2 w-2 rounded-full', W.kind === 'qorex' ? 'bg-sky-400' : 'bg-gold-500')} />{W.kind === 'qorex' ? 'QoreX' : 'Demo'}<span className="hex text-muted-foreground">{short(W.evm)}</span></span>
+              <span className="hidden items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 text-xs sm:flex"><span className={cn('h-2 w-2 rounded-full', W.kind === 'qorex' ? 'bg-sky-400' : 'bg-gold-500')} />{W.kind === 'qorex' ? 'QoreX' : W.kind === 'guest' ? 'Guest' : 'Demo'}<span className="hex text-muted-foreground">{short(W.evm)}</span></span>
               <Button variant="ghost" size="icon" onClick={() => { disconnect(); go('/'); }} title="Disconnect"><LogOut /></Button>
             </>
           ) : (

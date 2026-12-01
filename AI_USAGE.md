@@ -31,11 +31,12 @@ Sealwork was built in one session on 1 December 2026 by Gbangbola Oluwagbemiga w
 
 ## AI inside the product
 
-Sealwork also uses AI at run time, in two optional, advisory helpers served by `api/ai.js`, a Vercel serverless function. The model is Groq `openai/gpt-oss-120b`, and the key lives only in the server environment as `GROQ_API_KEY`.
+Sealwork also uses AI at run time, in three optional, advisory helpers served by `api/ai.js`, a Vercel serverless function. The model is Groq `openai/gpt-oss-120b`, and the key lives only in the server environment as `GROQ_API_KEY`.
 
 | Helper | What it sees | What it returns |
 |---|---|---|
 | **Brief Autopilot** (New job page) | The client's rough request and optional budget, typed into the form | A suggested title, acceptance criteria and milestones (share of budget, days), plus clarifying tips |
+| **Q-Day narrator** (Q-Day test page) | The attack names, goals, outcomes and revert reasons the page just got from the testnet | A short plain-language report of why each attack failed; it cannot change the outcomes |
 | **Preview check** (job page, client only) | The job's public brief and the delivery's public, signed preview: file name, type, size, note and first lines of text | An advisory verdict (consistent, unclear or concerns) with things to check once the work unlocks |
 
 Limits, by design:

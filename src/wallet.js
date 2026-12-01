@@ -2,7 +2,7 @@
 // without installing a wallet. Both expose the same interface:
 //   { kind, name, evm, qor, signPq(text) -> 0x ML-DSA-87 signature, sealSecret() -> bytes, send({to,data,value}) -> receipt }
 import { createWalletClient, custom, toHex, hexToBytes } from 'viem';
-import { deriveUnifiedAccount } from '@qorechain/sdk';
+import { deriveUnifiedAccount, generateMnemonic } from '@qorechain/sdk';
 import { CHAIN_ID, qore, pub, evmSend, signPq, privBytes } from './net.js';
 import { SEAL_KEY_MESSAGE } from './core.js';
 
@@ -63,6 +63,35 @@ export async function connectPersona(role) {
   const a = await deriveUnifiedAccount(p.mnemonic, 0);
   return {
     kind: 'demo', role, name: p.label, evm: a.evm, qor: a.cosmos,
+    async signPq(text) { return signPq(a, text); },
+    async sealSecret() { return privBytes(a); },
+    async send(tx) { return evmSend(a, tx); },
+  };
+}
+
+/** the raw account behind a demo persona (the "demo bank" that tops up guest accounts on testnet) */
+export async function personaAccount(role) {
+  const p = PERSONAS[role];
+  if (!p?.mnemonic) throw new Error('demo personas are not configured in this build');
+  return deriveUnifiedAccount(p.mnemonic, 0);
+}
+
+// A fresh guest account made in this browser for "Try it live". Testnet only: its phrase sits in localStorage.
+const GUEST_KEY = 'sw-guest-mnemonic';
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } };
+export const hasGuest = () => !!lsGet(GUEST_KEY);
+export function forgetGuest() { lsSet(GUEST_KEY, null); }
+export async function guestAccount({ create = false } = {}) {
+  let m = lsGet(GUEST_KEY);
+  if (!m && create) { m = generateMnemonic(); lsSet(GUEST_KEY, m); }
+  if (!m) throw new Error('No guest account in this browser yet.');
+  return deriveUnifiedAccount(m, 0);
+}
+export async function connectGuest({ create = false } = {}) {
+  const a = await guestAccount({ create });
+  return {
+    kind: 'guest', role: 'guest', name: 'Guest', evm: a.evm, qor: a.cosmos, account: a,
     async signPq(text) { return signPq(a, text); },
     async sealSecret() { return privBytes(a); },
     async send(tx) { return evmSend(a, tx); },
