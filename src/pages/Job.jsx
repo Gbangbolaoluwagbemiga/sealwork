@@ -89,7 +89,7 @@ export default function JobPage({ id }) {
       <div className="mt-6 space-y-5">
         {job.milestones.map((m, i) => <Milestone key={i} job={job} i={i} m={m} evs={job.events[i]} role={role} label={labels[i]} keys={me?.keys} reload={load} W={W} />)}
       </div>
-      {anyPaid && job.freelancer.toLowerCase() !== ZERO && <ReviewPanel job={job} role={role} W={W} completed={completed} />}
+      {anyPaid && job.freelancer.toLowerCase() !== ZERO && <ReviewPanel job={job} role={role} W={W} completed={completed} keys={me?.keys} />}
     </div>
   );
 }

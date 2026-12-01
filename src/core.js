@@ -16,6 +16,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 const PURPOSE_K1 = 'sealwork-k1-v1';
 const PURPOSE_K2 = 'sealwork-k2-v1';
+const PURPOSE_NOTE = 'sealwork-review-note-v1';
 export const SEAL_KEY_MESSAGE = 'Sealwork encryption key v1\n\nSigning this derives your Sealwork encryption keys. Only sign it on Sealwork.';
 
 const subtle = globalThis.crypto.subtle;
@@ -124,3 +125,7 @@ export async function tryWithoutK1({ ciphertext, keyPart, ctx }) {
 }
 
 export { aes, toHex, toBytes };
+
+/** a rating's private note: sealed with ML-KEM-1024 to the freelancer (and the client's own copy); only they can read it */
+export function sealNote(text, recipients) { return bytesToHex(seal({ chainId: CHAIN_ID, purpose: PURPOSE_NOTE, recipients, plaintext: new TextEncoder().encode(text) })); }
+export function openNote(env, keys) { return new TextDecoder().decode(open({ chainId: CHAIN_ID, purpose: PURPOSE_NOTE, envelope: hexToBytes(env), keys })); }

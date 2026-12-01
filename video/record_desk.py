@@ -188,10 +188,15 @@ with sync_playwright() as pw:
         D.scene('L14b', A); A.p.keyboard.press('Escape'); time.sleep(0.8)
         A.reveal('[data-star="5"]'); time.sleep(1.0)
         A.click('[data-star="5"]', scroll=False); time.sleep(0.5)
-        A.type('textarea[maxlength="280"]', 'Lovely brand kit, delivered early. Would hire again.', 40)
+        A.type('textarea[maxlength="280"]', 'Lovely brand kit, delivered early. Would hire again.', 34)
+        A.type('[data-act=private-note]', 'Between us: the first concept was rushed. Ask more questions up front next time.', 30)
         A.mark(); A.click('[data-act=rate]', scroll=False); A.approve(1.6)
         A.cut_wait(lambda: A.p.locator('text=verified in your browser').count() > 0, 90); time.sleep(0.6)
-        A.reveal('text=verified in your browser'); time.sleep(2.0)
+        A.reveal('text=verified in your browser'); time.sleep(1.6)
+
+        D.scene('L14c', T); T.click('button:has-text("Refresh")'); T.cut_wait(lambda: T.p.locator('[data-act=read-note]').count() > 0, 60); time.sleep(0.4)
+        T.reveal('[data-act=read-note]'); time.sleep(1.2); T.click('[data-act=read-note]', scroll=False)
+        T.cut_wait(lambda: T.p.locator('text=opened with your ML-KEM-1024 key').count() > 0, 30); time.sleep(3.0)
 
         D.scene('L15', A); time.sleep(0.4)
         A.click('header a:has-text("Q-Day test")', scroll=False); A.p.wait_for_selector('[data-act=qday-run]'); time.sleep(1.2)

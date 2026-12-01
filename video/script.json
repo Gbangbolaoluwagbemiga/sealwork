@@ -100,7 +100,13 @@
       "id": "L14b",
       "who": "Ada · client",
       "win": "ada",
-      "text": "Then Ada rates Tunde. Her rating is signed with her post-quantum key, and only the client of a paid escrow can leave one. So reputations can't be faked, or forged after Q-Day."
+      "text": "Then Ada rates Tunde. The stars and comment are public, and her honest feedback goes in a private note, sealed so only Tunde can read it. The rating is signed with her post-quantum key, so it can't be faked."
+    },
+    {
+      "id": "L14c",
+      "who": "Tunde · freelancer",
+      "win": "tunde",
+      "text": "In Tunde's window, only he can open that note, with his ML-KEM key. Everyone else, Sealwork included, just sees that a note exists."
     },
     {
       "id": "L15",

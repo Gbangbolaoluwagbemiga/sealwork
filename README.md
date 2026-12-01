@@ -19,7 +19,8 @@ Built for QoreChain's *Build Before Q-Day* fest, Encrypted Apps category. It run
 2. **Post a job.** Optionally let Brief Autopilot draft it, keep the job board and Ngozi as arbiter, then click **Fund and post**.
 3. **Switch to Tunde** in the top bar, open **Job board**, then sign and apply. Switch back to Ada and **Assign**.
 4. **As Tunde, drop a file.** The browser seals it with ML-KEM-1024 and attaches a signed preview.
-5. **As Ada,** click **Try to open it now**: it stays locked. **Accept**, then as Tunde **Claim**, then as Ada **Open the delivered work**.
+5. **As Ada,** zoom into the signed preview, run **Check against the brief**, and click **Why is it locked?**: it stays locked. **Accept**, then as Tunde **Claim**, then as Ada **Open the delivered work** (it is checked against the signed preview).
+   - Finally, **rate Tunde** with a private note, and switch to Tunde to read it: only he can open it.
 6. **Attack it:** https://sealwork-pq.vercel.app/#/qday assumes secp256k1 is broken and runs real attacks against the deployed contract, impersonating the victims with `eth_call`:
    - a swapped encryption key;
    - a forged delivery;
@@ -51,7 +52,8 @@ Sealwork makes paying and unlocking one atomic step.
    - **K1** is sealed with **ML-KEM-1024** (QoreSeal, hybrid with X25519) to the client, the arbiter and the freelancer.
    - **K2** is only *committed to* on chain: `keccak256(K2)`.
 2. **Signed for good.** The delivery receipt carries an **ML-DSA-87** signature from the freelancer's wallet. The contract checks it with QoreChain's `pqcVerify` precompile, against the key the chain holds for that address.
-3. **See enough to judge it, never enough to take it.** Each delivery carries a public preview the freelancer chooses: a small watermarked thumbnail for images, the first lines for text, plus the file name, size and a note. It sits inside the envelope, so the delivery hash, and the ML-DSA-87 receipt over that hash, cover it. When the work unlocks, the app checks the file against the signed preview; a mismatch is the client's evidence.
+3. **See enough to judge it, never enough to take it.** Each delivery carries a public preview the freelancer chooses: sharp, watermarked samples of images (1600 px) or the first pages of a PDF (rendered in the browser), the first lines of text files, plus the file name, size and a note. The samples are stored off chain and their `keccak256` hashes sit inside the envelope, so the delivery hash, and the ML-DSA-87 receipt over it, cover every page. The client's browser checks each page against its hash before showing it with a **signed** badge, and can open it full size. When the work unlocks, the app checks the file against the signed preview (same name, same size); a mismatch is the client's evidence.
+   - **The client reviews before paying.** They zoom through the signed pages, can ask the AI to compare them with the brief (advisory only), and see for themselves that the file stays locked (**Why is it locked?** tries to open it with K1 alone and fails). Then they **Accept**, **Ask for changes** (the freelancer redelivers a new version, the review window restarts) or **Dispute**.
 4. **Pay = unlock.** The client can see a signed, hash-bound delivery but cannot open it: K1 opens nothing without K2. When they accept, the freelancer claims the money by revealing K2, in the same transaction that lets the client open the work. If the client stays silent past the review window, that counts as acceptance.
 5. **Disputes.** The client disputes inside the review window. The freelancer seals K2 to the arbiter, the arbiter opens the work and signs a split with ML-DSA-87, and the contract verifies that ruling. The client's share is refunded at once; the freelancer's share still needs K2, so the client gets the file they paid part of.
 6. **No stuck funds.** The arbiter has two review windows to rule. If they don't, the client can take the milestone back in full with `refundUnruled`, and the freelancer keeps the work, because K2 was never revealed. Both sides end where they started. A default split would force the freelancer to reveal K2 for part of the price, which hands over all of the work.
@@ -91,7 +93,8 @@ Also used:
 - **PQC key registration with proof of possession.**
 - **EVM authorisation windows,** scoped (`validators`) to the Sealwork contract.
 - **Solidity PQC precompiles:** `0x0a01` to verify and `0x0a02` for key status.
-- **QoreSign in the browser.** Before any ML-DSA-87 signature is sent (key binding, delivery receipt, ruling), the app verifies it with QoreSign's `pqVerify` over `messagePqSignBytes`, against the key `0x0a02` returns for the signer. A bad signature is caught for free instead of as a reverted transaction.
+- **QoreSign in the browser and on the server.** Before any ML-DSA-87 signature is sent (key binding, application, delivery receipt, ruling, rating), the app verifies it with QoreSign's `pqVerify` over `messagePqSignBytes`, against the key `0x0a02` returns for the signer. A bad signature is caught for free instead of as a reverted transaction. The ratings API and every viewer's browser verify ratings the same way.
+- **QoreSeal (ML-KEM-1024 + X25519)** for K1, for K2 sealed to the arbiter, and for the private note in a rating.
 - **fUSD escrow.**
 
 ## Proof, on the testnet
@@ -153,10 +156,30 @@ Attacks the contract refused on the live network:
 | The client cancelling a job already assigned | `BadState` |
 | The client assigning someone who never applied | `BadInput` |
 
+## Signed ratings, with private feedback
+
+After a milestone is paid, the client can rate the freelancer: 1 to 5 stars, an optional public comment, and an optional **private note**.
+
+- **Signed with the client's post-quantum key.** The client's wallet signs a fixed text (contract, job, freelancer, stars, comment, and the hash of the sealed note) with ML-DSA-87. `api/reviews.js` accepts it only if the signer is the job's client on chain, at least one milestone is `Paid`, and the signature verifies with QoreSign against the key `0x0a02` holds for that client. One rating per job, and it can't be edited.
+- **Verified again in every browser.** Each viewer's browser re-reads the job and the client's key from the chain and re-checks the signature, so the server is a mailbox, not a source of truth. A review that doesn't verify is flagged, not shown as trusted.
+- **Hard to fake.** A rating needs a funded escrow that was actually paid, so throwaway accounts can't flood a profile, and because it is ML-DSA-87 signed it can't be forged after Q-Day either.
+- **Private feedback.** The note is sealed in the client's browser with **ML-KEM-1024 (QoreSeal)** to the freelancer's bound key, plus a copy for the client. Everyone else, Sealwork included, sees only that a note exists. Its hash is inside the signed text, so it can't be swapped.
+- **Where it shows.** On the job page, in the job's freelancer slot (★ 4.8 · 3 rated jobs), and on every application, so clients see a track record before they assign.
+
+## Using the app
+
+- **Job board and direct hire.** Post a job for anyone to apply to, or hire someone you already know. Applications carry a pitch and up to two portfolio images.
+- **Notifications.** A bell in the navigation tells you when someone applies, you are assigned, work is delivered, accepted, paid or disputed.
+- **Delivery progress.** A step-by-step checklist with timers (keys, preview upload, sealing, ciphertext upload, receipt signature, publishing), so a large upload or a slow wallet popup never looks frozen.
+- **Milestone cards** collapse once settled, and a job whose milestones are all settled is tagged **Completed**.
+- **QoreX or no wallet at all.** Connect QoreX (the connection survives reloads), try the personas, or use *Try it live* for a funded guest wallet. Demo and guest wallets show an extension-style approval popup with exactly what is being signed.
+- **Always current.** A banner offers the new version when the site is redeployed.
+
 ## Mainnet plans
 
 - **Arbiter panels.** A threshold of registered arbiters (for example 2 of 3), each receiving a sealed share of K2, so no single arbiter can see or leak the work alone.
-- **Arbiter reputation.** On-chain history of rulings, timeouts and fees, shown in the arbiter dropdown.
+- **Arbiter reputation.** Extend the signed ratings to arbiters (rated by both parties after a ruling), alongside their on-chain history of rulings, timeouts and fees.
+- **Ratings on chain.** Ratings are verified against the chain today but stored off chain; on mainnet they move into the contract or content-addressed storage, so no server can withhold one.
 - **Sign In With QoreChain.** Hybrid-signed sessions for off-chain extras like notifications and saved drafts. The escrow needs no sessions today, because every action is already a signed transaction.
 - **Decentralised storage for large files.** Large ciphertexts already live off chain behind an on-chain hash (see below); next is moving them from Vercel Blob to content-addressed storage such as IPFS or Arweave.
 
@@ -187,7 +210,7 @@ The storage only ever holds ciphertext. K1 stays under ML-KEM-1024 and K2 stays 
 What Sealwork protects, and what it does not:
 
 - **What stays secret.** The work itself, today and after a quantum computer arrives. K1 sits under ML-KEM-1024 + X25519 (hybrid, so breaking one is not enough), and K2 alone opens nothing.
-- **What is public.** Addresses, amounts, deadlines, timing, ciphertext sizes, the job title, the hash of the brief, and the preview the freelancer chooses to attach. Pick a preview you are happy to publish.
+- **What is public.** Addresses, amounts, deadlines, timing, ciphertext sizes, the job title, the hash of the brief, the preview the freelancer chooses to attach, and ratings' stars and comments. Pick a preview you are happy to publish. A rating's private note is sealed with ML-KEM-1024; only its existence and size are public.
 - **What the chain cannot check.**
   - In a dispute, the contract cannot see inside the K2 the freelancer seals to the arbiter, so it cannot check that it matches `keccak256(K2)`. The arbiter checks it off chain. If it does not match, or the work does not open, the arbiter rules against the freelancer.
   - The contract cannot judge quality. That is what the review window, the signed preview and the arbiter are for.
@@ -196,6 +219,7 @@ What Sealwork protects, and what it does not:
   - The arbiter can split the money but cannot take it.
   - **Collusion is the real trust assumption.** Once K2 is sealed to the arbiter in a dispute, a dishonest arbiter could pass the work to the client and rule against the freelancer anyway. So the freelancer has to trust the arbiter, and should only take or deliver against one they accept; for board jobs that acceptance is an ML-DSA-87 signature on chain. For mainnet, the next steps are arbiter reputation, or a panel that has to reach a threshold before anyone sees K2.
   - If the arbiter vanishes, the client gets a full refund after the ruling deadline.
+  - The ratings server can't forge or alter a rating (browsers re-check every signature against the chain), but it could withhold one. That is why ratings move on chain for mainnet.
 - **Classical transport.** The EVM transactions themselves are secp256k1-signed. The promises that matter (key binding, delivery receipt, ruling) also carry ML-DSA-87 signatures that the contract verifies, so they survive a quantum break of secp256k1.
 
 ## Run it
