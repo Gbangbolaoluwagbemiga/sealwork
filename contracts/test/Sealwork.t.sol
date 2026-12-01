@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import { Test } from "forge-std/Test.sol";
+import { Sealwork } from "../src/Sealwork.sol";
+
+/// Stand-in for the 0x0a02 key-status precompile: keys set by the test.
+contract MockKeys {
+    mapping(address => bytes) public pk;
+    function set(address a, bytes calldata k) external { pk[a] = k; }
+    function pqcKeyStatus(address a) external view returns (bool, uint8, bytes memory, bool) {
+        bytes memory k = pk[a];
+        return (k.length > 0, 1, k, k.length > 0);
+    }
+}
+
+/// Stand-in for the 0x0a01 ML-DSA verify precompile: a "signature" is keccak256(pk, message) padded to 4627 bytes.
+contract MockVerify {
+    function pqcVerify(bytes calldata pubkey, bytes calldata sig, bytes calldata message) external pure returns (bool) {
+        return sig.length == 4627 && bytes32(sig[0:32]) == keccak256(abi.encodePacked(pubkey, message));
+    }
+}
+
+contract SealworkTest is Test {
+    Sealwork sw;
+    MockKeys keys = MockKeys(address(0x0a02));
+    address client = makeAddr("client");
+    address dev = makeAddr("freelancer");
+    address arb = makeAddr("arbiter");
+    address eve = makeAddr("eve");
+    bytes32 constant K2 = keccak256("the other half of the key");
+
+    function setUp() public {
+        vm.etch(address(0x0a02), address(new MockKeys()).code);
+        vm.etch(address(0x0a01), address(new MockVerify()).code);
+        sw = new Sealwork("qorechain-diana");
+        for (uint256 i; i < 4; i++) {
+            address a = [client, dev, arb, eve][i];
+            keys.set(a, _pk(a));
+            vm.deal(a, 100 ether);
+        }
+        _bind(client);
+        _bind(dev);
+        _bind(arb);
+    }
+
+    function _pk(address a) internal pure returns (bytes memory k) {
+        k = new bytes(2592);
+        bytes32 seed = keccak256(abi.encode(a));
+        for (uint256 i; i < 32; i++) k[i] = seed[i];
+    }
+
+    function _sign(address a, bytes memory text) internal view returns (bytes memory sig) {
+        sig = new bytes(4627);
+        bytes32 h = keccak256(abi.encodePacked(_pk(a), sw.msgDomain(), text));
+        for (uint256 i; i < 32; i++) sig[i] = h[i];
+    }
+
+    function _bind(address a) internal {
+        bytes memory recipient = abi.encodePacked("recipient-card-", a);
+        bytes memory sig = _sign(a, bytes(sw.sealKeyText(keccak256(recipient))));
+        vm.prank(a);
+        sw.bindSealKey(recipient, sig);
+    }
+
+    function _job() internal returns (uint256 id) {
+        uint128[] memory amts = new uint128[](2);
+        amts[0] = 3 ether;
+        amts[1] = 2 ether;
+        uint64[] memory due = new uint64[](2);
+        due[0] = uint64(block.timestamp + 7 days);
+        due[1] = uint64(block.timestamp + 14 days);
+        vm.prank(client);
+        id = sw.createJob{ value: 5 ether }(dev, arb, amts, due, 3 days, keccak256("brief"), "Logo and brand kit");
+    }
+
+    function _deliver(uint256 id, uint256 m) internal returns (bytes32 delivery) {
+        bytes memory env = "sealed K1 for client and arbiter";
+        bytes memory ct = "ciphertext of the work";
+        delivery = keccak256(abi.encodePacked(keccak256(env), keccak256(ct)));
+        (,,,,, uint32 v,,) = sw.milestones(id, m);
+        bytes32 commit = keccak256(abi.encodePacked(K2));
+        bytes memory sig = _sign(dev, bytes(sw.deliveryText(id, m, v + 1, delivery, commit)));
+        vm.prank(dev);
+        sw.deliver(id, m, env, ct, commit, sig);
+    }
+
+    function test_happyPath_paymentAndKeyInOneStep() public {
+        uint256 id = _job();
+        _deliver(id, 0);
+        vm.prank(client);
+        sw.accept(id, 0);
+        uint256 before = dev.balance;
+        vm.expectEmit(true, true, false, true);
+        emit Sealwork.KeyReleased(id, 0, K2, 3 ether);
+        vm.prank(dev);
+        sw.claim(id, 0, K2);
+        assertEq(dev.balance - before, 3 ether);
+        (,,, Sealwork.State st,,,,) = sw.milestones(id, 0);
+        assertEq(uint8(st), uint8(Sealwork.State.Paid));
+    }
+
+    function test_wrongKeyIsNotPaid() public {
+        uint256 id = _job();
+        _deliver(id, 0);
+        vm.prank(client);
+        sw.accept(id, 0);
+        vm.prank(dev);
+        vm.expectRevert(Sealwork.WrongKey.selector);
+        sw.claim(id, 0, keccak256("a guess"));
+    }
+
+    function test_silenceIsAcceptance() public {
+        uint256 id = _job();
+        _deliver(id, 0);
+        vm.prank(dev);
+        vm.expectRevert(Sealwork.TooEarly.selector);
+        sw.claim(id, 0, K2);
+        vm.warp(block.timestamp + 3 days + 1);
+        vm.prank(client);
+        vm.expectRevert(Sealwork.TooLate.selector);
+        sw.dispute(id, 0, "too late");
+        vm.prank(dev);
+        sw.claim(id, 0, K2);
+    }
+
+    function test_disputeSplitRefundsClientAndPaysFreelancerOnlyWithKey() public {
+        uint256 id = _job();
+        bytes32 delivery = _deliver(id, 0);
+        vm.prank(client);
+        sw.dispute(id, 0, "half the brand kit is missing");
+        vm.prank(dev);
+        sw.evidence(id, 0, "K2 sealed to the arbiter");
+        bytes memory sig = _sign(arb, bytes(sw.rulingText(id, 0, delivery, 4000)));
+        uint256 c0 = client.balance;
+        vm.prank(arb);
+        sw.rule(id, 0, 4000, sig);
+        assertEq(client.balance - c0, 1.8 ether);
+        uint256 d0 = dev.balance;
+        vm.prank(dev);
+        sw.claim(id, 0, K2);
+        assertEq(dev.balance - d0, 1.2 ether);
+    }
+
+    function test_rulingNeedsTheArbitersPqSignatureOverThisDelivery() public {
+        uint256 id = _job();
+        bytes32 delivery = _deliver(id, 0);
+        vm.prank(client);
+        sw.dispute(id, 0, "x");
+        bytes memory sigFor10000 = _sign(arb, bytes(sw.rulingText(id, 0, delivery, 10000)));
+        vm.prank(arb);
+        vm.expectRevert(Sealwork.BadSignature.selector);
+        sw.rule(id, 0, 4000, sigFor10000); // signature says 100%, call says 40%
+        bytes memory sigByClient = _sign(client, bytes(sw.rulingText(id, 0, delivery, 4000)));
+        vm.prank(arb);
+        vm.expectRevert(Sealwork.BadSignature.selector);
+        sw.rule(id, 0, 4000, sigByClient);
+    }
+
+    function test_fullRefundRuling() public {
+        uint256 id = _job();
+        bytes32 delivery = _deliver(id, 0);
+        vm.prank(client);
+        sw.dispute(id, 0, "not what was agreed");
+        uint256 c0 = client.balance;
+        bytes memory sig = _sign(arb, bytes(sw.rulingText(id, 0, delivery, 0)));
+        vm.prank(arb);
+        sw.rule(id, 0, 0, sig);
+        assertEq(client.balance - c0, 3 ether);
+        vm.prank(dev);
+        vm.expectRevert(Sealwork.BadState.selector);
+        sw.claim(id, 0, K2);
+    }
+
+    function test_deliveryNeedsFreelancersPqSignature() public {
+        uint256 id = _job();
+        bytes memory env = "e";
+        bytes memory ct = "c";
+        bytes32 delivery = keccak256(abi.encodePacked(keccak256(env), keccak256(ct)));
+        bytes32 commit = keccak256(abi.encodePacked(K2));
+        bytes memory wrongVersion = _sign(dev, bytes(sw.deliveryText(id, 0, 2, delivery, commit)));
+        vm.prank(dev);
+        vm.expectRevert(Sealwork.BadSignature.selector);
+        sw.deliver(id, 0, env, ct, commit, wrongVersion);
+        bytes memory forOtherFile = _sign(dev, bytes(sw.deliveryText(id, 0, 1, keccak256("other"), commit)));
+        vm.prank(dev);
+        vm.expectRevert(Sealwork.BadSignature.selector);
+        sw.deliver(id, 0, env, ct, commit, forOtherFile);
+    }
+
+    function test_requestChangesThenRedeliver() public {
+        uint256 id = _job();
+        _deliver(id, 0);
+        vm.prank(client);
+        sw.requestChanges(id, 0, "make the logo bigger");
+        _deliver(id, 0);
+        (,,,,, uint32 v,,) = sw.milestones(id, 0);
+        assertEq(v, 2);
+    }
+
+    function test_lateRefund() public {
+        uint256 id = _job();
+        vm.prank(client);
+        vm.expectRevert(Sealwork.TooEarly.selector);
+        sw.refundLate(id, 1);
+        vm.warp(block.timestamp + 14 days + 1);
+        uint256 c0 = client.balance;
+        vm.prank(client);
+        sw.refundLate(id, 1);
+        assertEq(client.balance - c0, 2 ether);
+    }
+
+    function test_partiesNeedBoundKeys() public {
+        uint128[] memory amts = new uint128[](1);
+        amts[0] = 1 ether;
+        uint64[] memory due = new uint64[](1);
+        due[0] = uint64(block.timestamp + 1 days);
+        vm.prank(client);
+        vm.expectRevert(abi.encodeWithSelector(Sealwork.NoSealKey.selector, eve));
+        sw.createJob{ value: 1 ether }(eve, arb, amts, due, 1 days, 0, "t");
+        address nokey = makeAddr("nokey");
+        vm.prank(nokey);
+        vm.expectRevert(abi.encodeWithSelector(Sealwork.NoPqKey.selector, nokey));
+        sw.bindSealKey("card", new bytes(4627));
+    }
+
+    function test_strangersCannotAct() public {
+        uint256 id = _job();
+        _deliver(id, 0);
+        vm.prank(eve);
+        vm.expectRevert(Sealwork.NotParty.selector);
+        sw.accept(id, 0);
+        vm.prank(eve);
+        vm.expectRevert(Sealwork.NotParty.selector);
+        sw.claim(id, 0, K2);
+    }
+}
