@@ -34,7 +34,8 @@ module.exports = async (req, res) => {
     if (!ext || typeof body.data !== 'string') return res.status(400).json({ error: 'Send a JPEG, PNG, WebP or GIF image.' });
     const buf = Buffer.from(body.data, 'base64');
     if (!buf.length || buf.length > MAX_IMG) return res.status(413).json({ error: 'Images must be 2.5 MB or smaller.' });
-    const blob = await put(`applications/${Date.now()}.${ext}`, buf, { access: 'public', contentType: body.type, addRandomSuffix: true });
+    const folder = body.folder === 'previews' ? 'previews' : 'applications'; // previews: watermarked samples the freelancer signs with a delivery
+    const blob = await put(`${folder}/${Date.now()}.${ext}`, buf, { access: 'public', contentType: body.type, addRandomSuffix: true });
     return res.status(200).json({ ok: true, url: blob.url });
   } catch (e) {
     return res.status(502).json({ error: 'The upload failed. Try again.' });

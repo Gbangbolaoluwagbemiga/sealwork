@@ -15,7 +15,7 @@ import { LS, STATE, ZERO, applicants, isOpenJob, signChecked, eventsOf, loadJob,
 import * as C from '@/core.js';
 import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
-import { buildPreview, fmtBytes } from '@/lib/preview.js';
+import { buildPreview, finalizePreview, fmtBytes, isPdf, verifiedShot } from '@/lib/preview.js';
 import { askAI } from '@/lib/ai.js';
 import { DELIVERY_MAX, ONCHAIN_MAX, manifestOf, resolveCiphertext, sealedSize, storeCiphertext } from '@/lib/bigfile.js';
 import { ATTACH, isTrustedImage, splitPitch, uploadImage } from '@/lib/attach.js';
@@ -235,6 +235,7 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
     if (file.size > DELIVERY_MAX) throw new Error('Deliveries can be up to 10 MB. Zip or compress the files, or split them across milestones.');
     const [cKey, aKey] = await Promise.all([recipientOf(job.client), recipientOf(job.arbiter)]);
     const version = m.deliveries + 1;
+    if (pv?.local?.length) { setBusy('Uploading the watermarked preview…'); pv = await finalizePreview(pv); }
     setBusy('Sealing with ML-KEM-1024…');
     const d = await C.sealDelivery({ name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, { client: cKey, arbiter: aKey, self: C.recipientFromBytes(C.recipientBytes(keys)) }, ctx ? { ...ctx, version } : { jobId: Number(job.id), milestone: i, version }, pv);
     // big files: the sealed ciphertext goes to storage in parts, the chain keeps a manifest with its hash
@@ -448,21 +449,57 @@ function PreviewCheck({ preview, criteria, milestone }) {
 }
 
 function SignedPreview({ p, released }) {
+  const [imgs, setImgs] = useState([]);   // [{src, ok}] for the shots, local or fetched and hash-checked
+  const [big, setBig] = useState(null);
+  useEffect(() => {
+    let on = true;
+    if (p.local?.length) { setImgs(p.local.map((l) => ({ src: l.url, ok: null }))); return; }
+    if (p.shots?.length) {
+      setImgs(p.shots.map(() => ({ src: null, ok: null })));
+      p.shots.forEach((sh, k) => verifiedShot(sh).then((src) => on && setImgs((x) => x.map((y, j) => (j === k ? { src, ok: true } : y)))).catch(() => on && setImgs((x) => x.map((y, j) => (j === k ? { src: null, ok: false } : y)))));
+      return () => { on = false; };
+    }
+    setImgs(p.data?.startsWith?.('data:image/') ? [{ src: p.data, ok: null }] : []);
+    return () => { on = false; };
+  }, [p]);
+  const shown = imgs.length, total = p.total || shown;
   return (
     <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-black/20">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2.5 text-xs">
         <span className="flex items-center gap-1.5 font-semibold text-zinc-200"><Eye className="h-3.5 w-3.5 text-gold-400" /> Preview signed by the freelancer</span>
         <span className="text-muted-foreground">covered by the ML-DSA-87 receipt · public{released ? '' : ' · the files stay sealed'}</span>
       </div>
-      <div className="flex flex-col gap-4 p-4 sm:flex-row">
-        {p.kind === 'image' && p.data?.startsWith('data:image/') && <img src={p.data} alt="" className="h-36 w-auto self-start rounded-lg ring-1 ring-white/10" />}
-        {p.kind === 'text' && <pre className="max-h-36 min-w-0 flex-1 overflow-hidden whitespace-pre-wrap rounded-lg bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-400">{p.data}{p.more ? `\n… ${p.more} more lines sealed` : ''}</pre>}
-        <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-          <div className="flex items-center gap-2"><FileText className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="truncate font-medium">{p.name}</span><span className="shrink-0 text-muted-foreground">{fmtBytes(p.size)}</span></div>
+      <div className="space-y-4 p-4">
+        {shown > 0 && (
+          <div className={cn('grid gap-3', shown === 1 ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3')}>
+            {imgs.map((im, k) => (
+              <button key={k} type="button" onClick={() => im.src && setBig(k)} className="group relative overflow-hidden rounded-xl bg-white/[0.03] ring-1 ring-white/10 transition hover:ring-gold-500/50" data-act="preview-shot">
+                {im.src ? <img src={im.src} alt={`Preview ${k + 1}`} className={cn('w-full object-contain', shown === 1 ? 'max-h-[420px]' : 'h-56 bg-white')} /> : <div className="grid h-56 place-items-center text-xs text-muted-foreground">{im.ok === false ? 'Doesn’t match the signed hash' : <Loader2 className="h-5 w-5 animate-spin" />}</div>}
+                <span className="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-[11px] text-white">{p.kind === 'pdf' ? `Page ${k + 1}` : 'Watermarked sample'}</span>
+                {im.ok && <span className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-jade-500/90 px-2 py-0.5 text-[11px] font-semibold text-[#06231a]"><CheckCircle2 className="h-3 w-3" /> signed</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {p.kind === 'text' && <pre className="max-h-36 overflow-hidden whitespace-pre-wrap rounded-lg bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-400">{p.data}{p.more ? `\n… ${p.more} more lines sealed` : ''}</pre>}
+        <div className="space-y-1.5 text-sm">
+          <div className="flex flex-wrap items-center gap-2"><FileText className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="truncate font-medium">{p.name}</span><span className="shrink-0 text-muted-foreground">{fmtBytes(p.size)}</span>{p.kind === 'pdf' && <span className="text-xs text-muted-foreground">· pages 1–{shown} of {total} shown</span>}</div>
           {p.note && <p className="text-zinc-300">{p.note}</p>}
-          {!released && <p className="text-xs text-muted-foreground">Enough to judge the delivery, not enough to use it. If what unlocks doesn’t match this, the signed receipt is your evidence.</p>}
+          {!released && <p className="text-xs text-muted-foreground">Look closely and judge it against your brief and your taste. The real file is sealed until you accept; if it doesn’t match this preview, the signed receipt is your evidence in a dispute.</p>}
         </div>
       </div>
+      <Dialog open={big != null} onOpenChange={(o) => !o && setBig(null)}>
+        <DialogContent className="max-w-5xl">
+          {big != null && imgs[big]?.src && (<>
+            <img src={imgs[big].src} alt="" className="max-h-[78vh] w-full rounded-xl bg-white object-contain" />
+            <div className="flex items-center justify-between text-sm">
+              <Button variant="ghost" size="sm" disabled={big === 0} onClick={() => setBig(big - 1)}>← Previous</Button>
+              <span className="text-muted-foreground">{p.kind === 'pdf' ? `Page ${big + 1} of ${total}` : 'Watermarked sample'}{imgs[big].ok ? ' · matches the signed hash' : ''}</span>
+              <Button variant="ghost" size="sm" disabled={big >= shown - 1} onClick={() => setBig(big + 1)}>Next →</Button>
+            </div>
+          </>)}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -470,19 +507,25 @@ function SignedPreview({ p, released }) {
 function Composer({ file, onSeal, onCancel }) {
   const [note, setNote] = useState('');
   const [detail, setDetail] = useState(true);
-  const [p, setP] = useState(null);
-  useEffect(() => { let on = true; buildPreview(file, { note, detail }).then((x) => on && setP(x)); return () => { on = false; }; }, [file, note, detail]);
+  const [pages, setPages] = useState(3);
+  const [draft, setDraft] = useState(null);
+  const [building, setBuilding] = useState(true);
+  useEffect(() => { let on = true; setBuilding(true); buildPreview(file, { detail, pages }).then((x) => { if (on) { setDraft(x); setBuilding(false); } }); return () => { on = false; }; }, [file, detail, pages]);
+  const p = draft && { ...draft, note: note.trim().slice(0, 400) };
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4 rounded-2xl border border-gold-500/25 bg-gold-500/[0.03] p-5">
       <div>
         <div className="font-semibold">What the client sees before paying</div>
-        <p className="mt-1 text-xs text-muted-foreground">This preview is public and signed with your delivery receipt. The file itself is sealed with ML-KEM-1024 and opens only when you’re paid.</p>
+        <p className="mt-1 text-xs text-muted-foreground">A watermarked preview, public and signed with your delivery receipt, so the client can judge the work. The real file is sealed with ML-KEM-1024 and opens only when you’re paid.</p>
       </div>
-      {p && <SignedPreview p={p} released={false} />}
+      {building ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Rendering the watermarked preview…</div> : p && <SignedPreview p={p} released={false} />}
       <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} className="min-h-[70px]" placeholder="What’s inside, e.g. Logo in SVG and PNG, palette with hex codes, three colourways." />
-      <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300"><input type="checkbox" checked={detail} onChange={(e) => setDetail(e.target.checked)} className="h-4 w-4 accent-[#F2B544]" /> Include a sample (watermarked thumbnail for images, first lines for text)</label>
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300"><input type="checkbox" checked={detail} onChange={(e) => setDetail(e.target.checked)} className="h-4 w-4 accent-[#F2B544]" /> Include a watermarked sample</label>
+        {detail && isPdf(file) && <label className="flex items-center gap-2 text-sm text-zinc-300">Pages to show <select value={pages} onChange={(e) => setPages(+e.target.value)} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1">{[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
+      </div>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => p && onSeal(p)} disabled={!p} data-act="seal"><Lock /> Seal and deliver</Button>
+        <Button onClick={() => p && onSeal(p)} disabled={!p || building} data-act="seal"><Lock /> Seal and deliver</Button>
         <Button variant="ghost" onClick={onCancel}>Choose another file</Button>
       </div>
     </motion.div>
