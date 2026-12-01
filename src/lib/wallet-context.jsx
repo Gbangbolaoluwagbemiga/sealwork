@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { detectQoreX } from './lite.js';
-import { WalletSheet } from '@/components/WalletSheet.jsx';
+import { WalletSheet, TxStatus } from '@/components/WalletSheet.jsx';
 // wallets and post-quantum crypto load on first connect, so the landing page stays light
 const heavy = () => Promise.all([import('../wallet.js'), import('./chain.js')]);
 
@@ -60,5 +60,5 @@ export function WalletProvider({ children }) {
 
   const disconnect = useCallback(() => { setW(null); setId(null); }, []);
 
-  return <Ctx.Provider value={{ W, id, qorex, connecting, step, connect, disconnect, refreshIdentity, redetect }}>{children}<WalletSheet req={req} onDone={(ok) => { req?.res(ok); setReq(null); }} /></Ctx.Provider>;
+  return <Ctx.Provider value={{ W, id, qorex, connecting, step, connect, disconnect, refreshIdentity, redetect }}>{children}<WalletSheet req={req} onDone={(ok) => { req?.res(ok); setReq(null); }} /><TxStatus /></Ctx.Provider>;
 }

@@ -33,5 +33,8 @@
     "qor": "qor1y4e0n587xmaza57kh0vtj6vjssvjc2wn4qrq9v",
     "evm": "0x2572f9D0Fe36Fa2ED3D6bbD8b9699284192c29D3",
     "perGuestUqor": 600000
-  }
+  },
+  "arbiterInvites": [
+    "0x61d9DbaE0e26854c1c7bFa8c164B1Ca5a9C1C365"
+  ]
 }

@@ -2,6 +2,7 @@
 import { createPublicClient, defineChain, http } from 'viem';
 import { abi as ABI } from '../../contracts/out/Sealwork.sol/Sealwork.json';
 import DEP from '../../deployments/testnet.json';
+import { resilient } from './rpc.js';
 
 export const abi = ABI;
 export const ADDRESS = DEP.Sealwork;
@@ -11,7 +12,7 @@ export const txUrl = (h) => `${EXPLORER}/tx/${h}`;
 export const addrUrl = (a) => `${EXPLORER}/address/${a}`;
 export const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '');
 const chain = defineChain({ id: 9800, name: 'QoreChain Diana', nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 }, rpcUrls: { default: { http: ['https://evm-testnet.qore.host'] } } });
-const pubLite = createPublicClient({ chain, transport: http() });
+const pubLite = createPublicClient({ chain, transport: resilient('https://evm-testnet.qore.host'), pollingInterval: 1000 });
 export const readLite = (functionName, args = []) => pubLite.readContract({ address: ADDRESS, abi, functionName, args });
 
 export function hasQoreX() { return typeof window !== 'undefined' && !!window.qorex?.native; }

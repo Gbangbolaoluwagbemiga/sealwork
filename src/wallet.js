@@ -7,7 +7,7 @@ import { bech32 } from '@scure/base';
 // qor1 <-> 20-byte address (bech32, 90-char limit; avoids @cosmjs/encoding's Infinity limit, which newer @scure/base rejects)
 const qorToHex = (addr) => '0x' + Array.from(bech32.fromWords(bech32.decode(addr, 90).words), (b) => b.toString(16).padStart(2, '0')).join('');
 const hexToQor = (hex) => bech32.encode('qor', bech32.toWords(Uint8Array.from(hex.slice(2).match(/../g).map((x) => parseInt(x, 16)))), 90);
-import { CHAIN_ID, qore, pub, evmSend, signPq, privBytes } from './net.js';
+import { CHAIN_ID, qore, pub, evmSend, signPq, privBytes, txStatus } from './net.js';
 import { SEAL_KEY_MESSAGE } from './core.js';
 
 const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -68,7 +68,9 @@ export async function connectQoreX(onStep = () => {}) {
     async sealSecret() { return classicalOf(await q.native.signArbitrary(CHAIN_ID, qor, SEAL_KEY_MESSAGE)); },
     async send(tx) {
       let hash;
+      txStatus('wallet');
       try { hash = await wc.sendTransaction({ ...tx, account: evm }); } catch (e) {
+        txStatus('done');
         const code = e.code ?? e.cause?.code;
         if (code !== 4100 && !/not been authorized/i.test(e.message || '')) throw e;
         // QoreX can drop the site's EVM permission; ask again once, then explain
@@ -77,9 +79,12 @@ export async function connectQoreX(onStep = () => {}) {
           throw new Error('QoreX didn’t authorise this transaction. Open QoreX, make sure it is on Testnet, unlocked and connected to this site with this account, and that your post-quantum key is registered (send yourself 0.01 QOR once). Then try again.');
         }
       }
-      const rc = await pub.waitForTransactionReceipt({ hash });
-      if (rc.status !== 'success') throw new Error(`transaction reverted: ${hash}`);
-      return rc;
+      txStatus('chain', hash);
+      try {
+        const rc = await pub.waitForTransactionReceipt({ hash });
+        if (rc.status !== 'success') throw new Error(`transaction reverted: ${hash}`);
+        return rc;
+      } finally { txStatus('done'); }
     },
   };
 }

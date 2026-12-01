@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-import { LogOut, Menu, Wallet, X } from 'lucide-react';
+import { Bell, LogOut, Menu, Wallet, X } from 'lucide-react';
+import { useNotifications } from '@/lib/notify.js';
 import { Logo } from './Logo.jsx';
 import { Button } from './ui/button.jsx';
 import { useWallet } from '@/lib/wallet-context.jsx';
@@ -15,6 +16,8 @@ const ROLE_SHORT = { client: 'Ada', freelancer: 'Tunde', arbiter: 'Ngozi' };
 export function Navbar({ app, path }) {
   const { W, connect, disconnect, connecting } = useWallet();
   const [open, setOpen] = useState(false);
+  const [bell, setBell] = useState(false);
+  const { notes, unread, markAll } = useNotifications(W);
   useEffect(() => setOpen(false), [path]);
   return (
     <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-background/70 backdrop-blur-xl">
@@ -51,6 +54,30 @@ export function Navbar({ app, path }) {
                   {ROLE_SHORT[r]}
                 </button>
               ))}
+            </div>
+          )}
+          {W && (
+            <div className="relative">
+              <Button variant="ghost" size="icon" onClick={() => { setBell(!bell); if (!bell) setTimeout(markAll, 1500); }} aria-label="Notifications" data-act="bell">
+                <Bell />{unread > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[10px] font-bold text-[#1a1405]">{unread}</span>}
+              </Button>
+              <AnimatePresence>
+                {bell && (
+                  <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-32px))] overflow-hidden rounded-2xl border border-white/10 bg-[#14161d] shadow-[0_30px_80px_rgba(0,0,0,.6)]">
+                    <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3"><span className="text-sm font-semibold">Notifications</span>
+                      {typeof Notification !== 'undefined' && Notification.permission === 'default' && <button onClick={() => Notification.requestPermission()} className="text-xs text-gold-300 hover:underline">Enable desktop alerts</button>}
+                    </div>
+                    <div className="max-h-96 overflow-y-auto">
+                      {notes.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Nothing yet. New applicants, deliveries, payments and disputes show up here.</p>}
+                      {notes.map((n) => (
+                        <a key={n.id} href={`#/job/${n.job}`} onClick={() => setBell(false)} className={cn('block border-b border-white/[0.04] px-4 py-3 transition hover:bg-white/[0.03]', !n.read && 'bg-gold-500/[0.04]')}>
+                          <div className="flex items-start gap-2">{!n.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gold-500" />}<div className="min-w-0"><div className="text-sm font-medium">{n.title}</div><div className="mt-0.5 text-xs text-muted-foreground">{n.body}</div><div className="mt-1 text-[11px] text-muted-foreground/70">{new Date(n.at).toLocaleString()}</div></div></div>
+                        </a>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
           {W ? (

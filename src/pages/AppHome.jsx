@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input.jsx';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs.jsx';
 import { Avatar } from '@/components/Avatar.jsx';
 import { useWallet } from '@/lib/wallet-context.jsx';
-import { ZERO, read, sendTx, bindKey, jobsOf, money, roleIn, short, STATE, txUrl } from '@/lib/chain.js';
+import { ZERO, DEPLOY, read, sendTx, bindKey, jobsOf, money, roleIn, short, STATE, txUrl } from '@/lib/chain.js';
 import { go } from '@/lib/router.js';
 
 const PERSONA_CARDS = [
@@ -190,12 +190,15 @@ function ArbiterCard({ W }) {
       await load();
     } catch (e) { toast.error('Could not register', { description: e.shortMessage || e.message }); } finally { setBusy(false); }
   };
-  if (!info) return null;
+  // arbitrating is by invitation: the admin lists invited addresses in deployments/testnet.json (arbiterInvites);
+  // people already in the on-chain registry keep seeing their card so they can update or retire
+  const invited = (DEPLOY.arbiterInvites || []).some((a) => a.toLowerCase() === W.evm.toLowerCase());
+  if (!info || (!info.active && !invited)) return null;
   return (
     <Card className="mt-4 flex flex-col gap-4 p-6 md:flex-row md:items-center">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-violet-400/10 ring-1 ring-violet-400/30"><Gavel className="h-5 w-5 text-violet-300" /></span>
       <div className="flex-1">
-        <div className="font-semibold">{info.active ? `You arbitrate as “${info.name}” · ${info.feeBps / 100}% fee` : 'Arbitrate on Sealwork'}</div>
+        <div className="font-semibold">{info.active ? `You arbitrate as “${info.name}” · ${info.feeBps / 100}% fee` : 'You’re invited to arbitrate on Sealwork'}</div>
         <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Arbiters open disputed work with their ML-KEM key and sign rulings with ML-DSA-87. Your fee is paid only on a milestone you rule on.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

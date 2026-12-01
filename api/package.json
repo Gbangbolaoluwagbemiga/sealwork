@@ -1,1 +1,1 @@
-{ "type": "commonjs" }
+{ "type": "commonjs", "dependencies": { "@vercel/blob": "^2.9.0" } }

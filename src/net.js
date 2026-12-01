@@ -7,6 +7,7 @@ import {
 import { mldsa87 } from '@qorechain/pqc';
 import { createPublicClient, createWalletClient, http, defineChain, concat, toBytes, toHex, hexToBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { resilient } from './lib/rpc.js';
 
 export const CHAIN_ID = 'qorechain-diana';
 export const REST = 'https://api-testnet.qore.host';
@@ -16,7 +17,8 @@ export const FUSD = '0x97143B771D34ddb9130b807b135Ae675A5a963CA'; // testnet fUS
 let SCOPE = []; // contracts whose PQ signature checks the window is scoped to
 export function scopeWindowsTo(addrs) { SCOPE = addrs; }
 export const qore = defineChain({ id: 9800, name: 'QoreChain Diana', nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
-export const pub = createPublicClient({ chain: qore, transport: http() });
+// poll receipts every second (viem's default is 4 s) and retry the RPC's transient read errors
+export const pub = createPublicClient({ chain: qore, transport: resilient(EVM_RPC), pollingInterval: 1000 });
 const GAS_PRICE = 0.2; // uqor per gas unit on the native lane (floor 0.1)
 
 let stargate;
@@ -79,16 +81,23 @@ export function wallet(acct) {
 }
 
 /** Send an EVM tx inside the window: open it first, THEN read the nonce (opening advances it). */
+// lets the page show what a transaction is waiting for (no-op in Node)
+export const txStatus = (phase, hash) => { try { globalThis.dispatchEvent?.(new CustomEvent('sw-tx', { detail: { phase, hash } })); } catch { /* node */ } };
+
 export async function evmSend(acct, tx) {
+  txStatus('prepare');
   await ensureWindow(acct);
   const w = wallet(acct);
   const nonce = await pub.getTransactionCount({ address: acct.evm, blockTag: 'pending' });
   // estimate rather than reserve a huge limit: the node holds limit x price against the balance up front
   const gas = ((await pub.estimateGas({ account: acct.evm, to: tx.to, data: tx.data, value: tx.value })) * 13n) / 10n;
   const hash = await w.sendTransaction({ ...tx, gas, nonce });
-  const rc = await pub.waitForTransactionReceipt({ hash });
-  if (rc.status !== 'success') throw new Error(`EVM tx reverted: ${hash}`);
-  return rc;
+  txStatus('chain', hash);
+  try {
+    const rc = await pub.waitForTransactionReceipt({ hash });
+    if (rc.status !== 'success') throw new Error(`EVM tx reverted: ${hash}`);
+    return rc;
+  } finally { txStatus('done'); }
 }
 
 /** What QoreX's signArbitrary signs with ML-DSA-87: "qorechain-msg-v1|<chain>|" + text */

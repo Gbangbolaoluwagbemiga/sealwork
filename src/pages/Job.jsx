@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Briefcase, Check, CheckCircle2, Clock, Download, Eye, ExternalLink, FileLock2, FileText, FileUp, Gavel, KeyRound, Loader2, Lock, MessageSquareWarning, PenLine, RefreshCw, ShieldCheck, Unlock, Undo2, UserCheck, Wand2, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Briefcase, Check, CheckCircle2, Clock, Download, Eye, ExternalLink, FileLock2, FileText, FileUp, Gavel, KeyRound, Loader2, Lock, MessageSquareWarning, PenLine, RefreshCw, ShieldCheck, Unlock, Undo2, UserCheck, Wand2, Sparkles, X, ImagePlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.jsx';
 import { Badge } from '@/components/ui/badge.jsx';
@@ -17,6 +17,7 @@ import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
 import { buildPreview, fmtBytes } from '@/lib/preview.js';
 import { askAI } from '@/lib/ai.js';
+import { ATTACH, isTrustedImage, splitPitch, uploadImage } from '@/lib/attach.js';
 
 const fmtLeft = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`);
 const useNow = () => { const [n, setN] = useState(() => Math.floor(Date.now() / 1000)); useEffect(() => { const t = setInterval(() => setN(Math.floor(Date.now() / 1000)), 1000); return () => clearInterval(t); }, []); return n; };
@@ -25,11 +26,21 @@ export default function JobPage({ id }) {
   const { W, id: me, refreshIdentity } = useWallet();
   const [job, setJob] = useState(null);
   const [err, setErr] = useState(null);
-  const load = useCallback(async () => { try { setJob(await loadJob(id)); setErr(null); } catch (e) { setErr(e.message); } }, [id]);
+  const [refreshing, setRefreshing] = useState(false);
+  const loaded = useRef(false);
+  // a refresh that hits a lagging RPC node keeps the page and says so, instead of replacing it with an error
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setRefreshing(true);
+    try { setJob(await loadJob(id)); setErr(null); loaded.current = true; }
+    catch (e) { if (!loaded.current) setErr('Could not read this job from QoreChain right now. The testnet RPC may be busy; try Refresh in a moment.'); else if (!quiet) toast.error('Couldn’t refresh', { description: 'The testnet RPC is busy. Try again in a moment.' }); }
+    finally { setRefreshing(false); }
+  }, [id]);
+  // live updates: re-read the job every 12 s while the tab is visible
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('[data-wallet-sheet]')) load(true); }, 12000); return () => clearInterval(t); }, [load]);
   useEffect(() => { if (!W) { go('/app'); return; } load(); }, [W, load]);
   useEffect(() => { if (W && !me) refreshIdentity(W); }, [W, me, refreshIdentity]);
   if (!W) return null;
-  if (err) return <div className="container py-20 text-center text-red-300">{err}</div>;
+  if (err && !job) return <div className="container py-20 text-center"><p className="text-red-300">{err}</p><Button className="mt-6" variant="secondary" onClick={() => { setErr(null); load(); }}><RefreshCw /> Try again</Button></div>;
   if (!job) return <div className="container grid place-items-center py-32 text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" /><div className="mt-3 text-sm">Reading job #{id} from QoreChain…</div></div>;
 
   const role = roleIn(job, W.evm);
@@ -43,7 +54,7 @@ export default function JobPage({ id }) {
     <div className="container max-w-5xl py-10">
       <div className="flex items-center justify-between">
         <a href="#/app" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Jobs</a>
-        <Button variant="ghost" size="sm" onClick={load}><RefreshCw /> Refresh</Button>
+        <Button variant="ghost" size="sm" onClick={() => load()} disabled={refreshing}><RefreshCw className={refreshing ? 'animate-spin' : ''} /> {refreshing ? 'Refreshing…' : 'Refresh'}</Button>
       </div>
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <Card className="mt-4 overflow-hidden">
@@ -81,6 +92,11 @@ function OpenBanner({ job, role, me, W, reload }) {
   const [busy, setBusy] = useState('');
   const [list, setList] = useState(null);
   const [pitch, setPitch] = useState('');
+  const [files, setFiles] = useState([]); // uploaded image URLs
+  const [uploading, setUploading] = useState(false);
+  const fileIn = useRef(null);
+  const fullPitch = [pitch.trim(), ...files.map((u) => ATTACH + u)].filter(Boolean).join('\n');
+  const attach = async (f) => { if (!f) return; setUploading(true); try { const u = await uploadImage(f); setFiles((x) => [...x, u]); } catch (e) { toast.error('Couldn’t attach the image', { description: e.message }); } finally { setUploading(false); } };
   const loadList = useCallback(() => applicants(job.id).then(setList).catch(() => setList([])), [job.id]);
   useEffect(() => { loadList(); }, [loadList, job]); // Refresh reloads the job, so reload the applicants with it
   const mine = (list || []).find((a) => a.address.toLowerCase() === W.evm.toLowerCase());
@@ -90,7 +106,8 @@ function OpenBanner({ job, role, me, W, reload }) {
     if (!me?.boundOk) throw new Error('Bind your Sealwork encryption key first (on My jobs), so the client and arbiter can receive your sealed work.');
     const sig = await signChecked(W, await read('applyText', [job.id]));
     setBusy('Sending your application…');
-    done('Applied', await sendTx(W, 'applyFor', [job.id, pitch.trim(), sig]), 'Your ML-DSA-87 signature over the brief and the arbiter was verified on chain.');
+    if (new TextEncoder().encode(fullPitch).length > 500) throw new Error('Your pitch and attachments are over the 500-byte limit. Shorten the text or remove an image.');
+    done('Applied', await sendTx(W, 'applyFor', [job.id, fullPitch, sig]), 'Your ML-DSA-87 signature over the brief and the arbiter was verified on chain.');
   });
   const assign = (who) => act('Assigning…', async () => done('Freelancer assigned', await sendTx(W, 'assign', [job.id, who]), 'Deadlines start now. They can deliver whenever they’re ready.'));
   const cancel = () => act('Cancelling…', async () => done('Cancelled and refunded', await sendTx(W, 'cancelOpen', [job.id])));
@@ -107,8 +124,20 @@ function OpenBanner({ job, role, me, W, reload }) {
         </div>
         {role === 'viewer' && !mine && (
           <div className="mt-5 space-y-3">
-            <Textarea value={pitch} onChange={(e) => setPitch(e.target.value)} maxLength={500} className="min-h-[80px]" placeholder="Why you? A line or two about similar work, and when you can deliver." />
-            <Button size="lg" onClick={apply} disabled={!!busy || !pitch.trim()} data-act="apply">{busy ? <><Loader2 className="animate-spin" /> {busy}</> : <><PenLine /> Sign and apply</>}</Button>
+            <Textarea value={pitch} onChange={(e) => setPitch(e.target.value)} maxLength={500 - files.length * 110} className="min-h-[80px]" placeholder="Why you? A line or two about similar work, and when you can deliver." />
+            <div className="flex flex-wrap items-center gap-3">
+              {files.map((u) => (
+                <div key={u} className="relative"><img src={u} alt="" className="h-20 w-28 rounded-lg object-cover ring-1 ring-white/10" /><button onClick={() => setFiles((x) => x.filter((y) => y !== u))} className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-black/80 text-white ring-1 ring-white/20"><X className="h-3.5 w-3.5" /></button></div>
+              ))}
+              {files.length < 2 && (
+                <button type="button" onClick={() => fileIn.current?.click()} disabled={uploading} className="grid h-20 w-28 place-items-center rounded-lg border-2 border-dashed border-white/15 text-xs text-muted-foreground transition hover:border-gold-500/50 hover:text-foreground">
+                  {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <span className="flex flex-col items-center gap-1"><ImagePlus className="h-5 w-5" />Add an image</span>}
+                </button>
+              )}
+              <input ref={fileIn} type="file" accept="image/*" className="hidden" data-act="attach" onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; attach(f); }} />
+              <span className="text-xs text-muted-foreground">Portfolio samples, up to 2 images. They’re public, like the application.</span>
+            </div>
+            <Button size="lg" onClick={apply} disabled={!!busy || uploading || !pitch.trim()} data-act="apply">{busy ? <><Loader2 className="animate-spin" /> {busy}</> : <><PenLine /> Sign and apply</>}</Button>
           </div>
         )}
         {(role === 'client' || role === 'arbiter') && list && list.length > 0 && (
@@ -116,7 +145,7 @@ function OpenBanner({ job, role, me, W, reload }) {
             {list.map((a) => (
               <div key={a.address} className="flex flex-col gap-3 rounded-xl border border-white/[0.08] bg-black/20 p-4 sm:flex-row sm:items-center">
                 <Avatar role="freelancer" size={34} />
-                <div className="min-w-0 flex-1"><div className="hex text-sm">{a.address}</div><p className="mt-1 text-sm text-zinc-300">{a.pitch || <span className="text-muted-foreground">No pitch</span>}</p><div className="mt-1 flex items-center gap-1 text-xs text-jade-300"><ShieldCheck className="h-3.5 w-3.5" /> signed your brief and arbiter with ML-DSA-87</div></div>
+                <div className="min-w-0 flex-1"><div className="hex text-sm">{a.address}</div><Pitch pitch={a.pitch} /><div className="mt-1 flex items-center gap-1 text-xs text-jade-300"><ShieldCheck className="h-3.5 w-3.5" /> signed your brief and arbiter with ML-DSA-87</div></div>
                 {role === 'client' && <Button onClick={() => assign(a.address)} disabled={!!busy} data-act="assign"><UserCheck /> Assign</Button>}
               </div>
             ))}
@@ -124,6 +153,24 @@ function OpenBanner({ job, role, me, W, reload }) {
         )}
       </Card>
     </motion.div>
+  );
+}
+
+function Pitch({ pitch }) {
+  const { text, files } = splitPitch(pitch);
+  const [big, setBig] = useState(null);
+  return (
+    <>
+      <p className="mt-1 whitespace-pre-line text-sm text-zinc-300">{text || <span className="text-muted-foreground">No pitch</span>}</p>
+      {files.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {files.map((u) => isTrustedImage(u)
+            ? <button key={u} onClick={() => setBig(u)} className="overflow-hidden rounded-lg ring-1 ring-white/10 transition hover:ring-gold-500/50"><img src={u} alt="Portfolio sample" className="h-24 w-36 object-cover" /></button>
+            : <a key={u} href={u} target="_blank" rel="noreferrer noopener" className="text-xs text-gold-300 underline">{u.slice(0, 60)}</a>)}
+        </div>
+      )}
+      <Dialog open={!!big} onOpenChange={(o) => !o && setBig(null)}><DialogContent className="max-w-3xl">{big && <img src={big} alt="Portfolio sample" className="max-h-[75vh] w-full rounded-xl object-contain" />}</DialogContent></Dialog>
+    </>
   );
 }
 
