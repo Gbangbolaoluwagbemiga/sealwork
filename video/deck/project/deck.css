@@ -53,14 +53,14 @@ p { font-size: 32px; line-height: 1.45; }
 .light .card .num { color: #A86A0B; }
 
 .steps { display: flex; gap: 24px; margin-top: 72px; }
-.step { flex: 1; border-radius: 28px; padding: 36px; box-sizing: border-box; background: #FFFDF8; border: 2px solid var(--line-light); }
-.step .n { font-size: 24px; font-weight: 700; color: #A86A0B; letter-spacing: 0.1em; margin-bottom: 18px; }
-.step h3 { font-size: 34px; margin-bottom: 14px; }
-.step .body { font-size: 26px; line-height: 1.45; color: var(--muted-light); }
-.step.key { background: var(--ink); border-color: var(--ink); }
-.step.key h3 { color: #F4F1EA; }
-.step.key .body { color: var(--muted-dark); }
-.step.key .n { color: var(--gold); }
+.step { flex: 1; border-radius: 28px; padding: 36px; box-sizing: border-box; background: var(--ink-2); border: 2px solid var(--line-dark); }
+.step .n { font-size: 24px; font-weight: 700; color: var(--gold); letter-spacing: 0.1em; margin-bottom: 18px; }
+.step h3 { font-size: 34px; margin-bottom: 14px; color: #F4F1EA; }
+.step .body { font-size: 26px; line-height: 1.45; color: var(--muted-dark); }
+.step.key { background: var(--gold); border-color: var(--gold); }
+.step.key h3 { color: var(--ink); }
+.step.key .body { color: #3A2E10; }
+.step.key .n { color: var(--ink); }
 
 .stack { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 56px; }
 .feat { display: flex; gap: 24px; align-items: flex-start; border-radius: 24px; padding: 28px 32px; background: var(--ink-2); border: 2px solid var(--line-dark); }
