@@ -75,6 +75,19 @@ Also used:
 
 ## Proof, on the testnet
 
+Testnet addresses (qorechain-diana):
+
+| Role | Native (qor1) | EVM |
+|---|---|---|
+| Sealwork contract | n/a | `0x67cf7bc4f25f93fea3746acf8a93cfbabd8a8b11` |
+| Deployer | `qor187z909k2ttgkwezhw4qzyzwkugfdrvh06wuj5m` | n/a |
+| Ada (client persona) | `qor1pw326cnr5re2fgv8ck4kpd0g5t7d30vjpjhsvn` | `0x0Ba2aD6263A0F2a4A187c5ab60B5E8a2Fcd8bd92` |
+| Tunde (freelancer persona) | `qor1qn4dld6m5mx4pzjtczu6t3a2gjaqulfwtva0hv` | `0x04eaDfb75BA6CD508a4bc0B9A5c7aA44bA0e7d2e` |
+| Ngozi (arbiter persona) | `qor1v8vahtswy6z5c8rml2xpvjcu5k5ursm9jl9atr` | `0x61d9DbaE0e26854c1c7bFa8c164B1Ca5a9C1C365` |
+
+These accounts registered their ML-DSA-87 keys with proof of possession, published ML-KEM-1024 keys with `MsgRegisterKEMKey`, opened EVM windows scoped to the contract, and sent every transaction below.
+
+
 From [e2e-report.md](e2e-report.md), produced by `npm run e2e`:
 
 | Step | Transaction |
