@@ -47,14 +47,14 @@ export async function connectQoreX(onStep = () => {}, { silent = false } = {}) {
   if (silent) { const pre = await waitFor(evmProvider.request({ method: 'eth_accounts' }), 5000, 'account').catch(() => []); if (!pre?.length) throw new Error('not authorised'); }
   // enable() can stay silent once the site is already allowed (or on a coin-60 account); it only unlocks the
   // native lane, which signing asks for again anyway, so don't hold the connection hostage to it
-  await waitFor(q.native.enable(CHAIN_ID), 8000, 'connection').catch(() => {});
+  if (!silent) await waitFor(q.native.enable(CHAIN_ID), 8000, 'connection').catch(() => {});
   onStep('Approve your EVM address in QoreX…');
   const accounts = await waitFor(evmProvider.request({ method: silent ? 'eth_accounts' : 'eth_requestAccounts' }), silent ? 5000 : 90000, 'EVM account');
   // getKey can stall when QoreX's active account is an Ethereum (coin 60) one. It is optional: such an account's
   // qor1 address is its EVM address in bech32 (the same 20 bytes), so fall back to that after a few seconds.
   onStep('Reading your QoreX account…');
   let key = null;
-  try { key = await waitFor(q.native.getKey(CHAIN_ID), 6000, 'account'); } catch { /* fall back below */ }
+  try { key = await waitFor(q.native.getKey(CHAIN_ID), silent ? 2500 : 6000, 'account'); } catch { /* fall back below */ }
   let qor = key?.bech32Address;
   let twin = qor ? qorToHex(qor) : null;
   const evm = (twin && accounts.find((a) => a.toLowerCase() === twin)) || accounts[0];
@@ -62,7 +62,7 @@ export async function connectQoreX(onStep = () => {}, { silent = false } = {}) {
   const mismatch = evm.toLowerCase() !== twin;
   const evmQor = hexToQor(evm);  // the native (qor1) form of the EVM account, to fund it
   onStep('Switching QoreX to the QoreChain testnet…');
-  try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ }
+  if (!silent) { try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ } }
   const wc = createWalletClient({ chain: qore, transport: custom(evmProvider), account: evm });
   return {
     kind: 'qorex', name: key?.name || 'QoreX', evm, qor, twin, mismatch, evmQor,
@@ -74,7 +74,11 @@ export async function connectQoreX(onStep = () => {}, { silent = false } = {}) {
       try { hash = await wc.sendTransaction({ ...tx, account: evm }); } catch (e) {
         txStatus('done');
         const code = e.code ?? e.cause?.code;
-        if (code !== 4100 && !/not been authorized/i.test(e.message || '')) throw e;
+        if (code !== 4100 && !/not been authorized/i.test(e.message || '')) {
+          const bal = await pub.getBalance({ address: evm }).catch(() => null);
+          if (bal != null && bal < 2n * 10n ** 18n) throw new Error(`QoreX couldn’t send this transaction. This account holds only ${(Number(bal) / 1e18).toFixed(3)} QOR, which may not cover gas for it (deliveries with previews are large). Send it some test QOR, then try again.`);
+          throw new Error(/unknown rpc/i.test(e.shortMessage || e.message || '') ? 'QoreX rejected the transaction without a reason. Open QoreX to check it is unlocked and on Testnet, then try again.' : (e.shortMessage || e.message));
+        }
         // QoreX can drop the site's EVM permission; ask again once, then explain
         await evmProvider.request({ method: 'eth_requestAccounts' }).catch(() => {});
         try { hash = await wc.sendTransaction({ ...tx, account: evm }); } catch {

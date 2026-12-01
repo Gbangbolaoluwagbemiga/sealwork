@@ -85,7 +85,7 @@ export async function finalizePreview(p) {
     if (!res.ok || !j.url) { console.warn('preview upload', j.error); const { local, ...rest } = p; return rest; } // keep the inline thumbnail
     shots.push({ u: j.url, h: keccak256(bytes) });
   }
-  const { local, ...rest } = p;
+  const { local, data, ...rest } = p;   // the inline thumbnail is only a fallback: keep calldata (and gas) small
   return { ...rest, shots };
 }
 

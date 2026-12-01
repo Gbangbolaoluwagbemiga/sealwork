@@ -75,7 +75,8 @@ export function WalletProvider({ children }) {
     (async () => {
       try {
         if (last === 'qorex' && !(await detectQoreX(5000))) return;
-        await connect(last, { silent: true });
+        // never leave the page on “Reconnecting…”: give up after 10 s and show the Connect screen
+        await Promise.race([connect(last, { silent: true }), new Promise((ok) => setTimeout(ok, 10000))]);
       } finally { setRestoring(false); }
     })();
   }, [connect]);
