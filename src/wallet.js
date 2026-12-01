@@ -41,21 +41,24 @@ export async function connectQoreX(onStep = () => {}) {
   if (!evmProvider) throw new Error('QoreX did not expose its EVM provider.');
   onStep('Approve Sealwork in QoreX…');
   await waitFor(q.native.enable(CHAIN_ID), 90000, 'connection');
-  onStep('Reading your QoreX account…');
-  const key = await waitFor(q.native.getKey(CHAIN_ID), 30000, 'account');
-  const qor = key.bech32Address;
   onStep('Approve your EVM address in QoreX…');
   const accounts = await waitFor(evmProvider.request({ method: 'eth_requestAccounts' }), 90000, 'EVM account');
-  // The post-quantum key is registered on the native account (qor1…). Its EVM twin has the same 20 bytes; prefer it.
-  const twin = '0x' + Array.from(fromBech32(qor).data, (b) => b.toString(16).padStart(2, '0')).join('');
-  const evm = accounts.find((a) => a.toLowerCase() === twin) || accounts[0];
+  // getKey can stall when QoreX's active account is an Ethereum (coin 60) one. It is optional: such an account's
+  // qor1 address is its EVM address in bech32 (the same 20 bytes), so fall back to that after a few seconds.
+  onStep('Reading your QoreX account…');
+  let key = null;
+  try { key = await waitFor(q.native.getKey(CHAIN_ID), 6000, 'account'); } catch { /* fall back below */ }
+  let qor = key?.bech32Address;
+  let twin = qor ? '0x' + Array.from(fromBech32(qor).data, (b) => b.toString(16).padStart(2, '0')).join('') : null;
+  const evm = (twin && accounts.find((a) => a.toLowerCase() === twin)) || accounts[0];
+  if (!qor) { qor = toBech32('qor', fromHex(evm.slice(2))); twin = evm.toLowerCase(); }
   const mismatch = evm.toLowerCase() !== twin;
   const evmQor = toBech32('qor', fromHex(evm.slice(2)));  // the native (qor1) form of the EVM account, to fund it
   onStep('Switching QoreX to the QoreChain testnet…');
   try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ }
   const wc = createWalletClient({ chain: qore, transport: custom(evmProvider), account: evm });
   return {
-    kind: 'qorex', name: key.name || 'QoreX', evm, qor, twin, mismatch, evmQor,
+    kind: 'qorex', name: key?.name || 'QoreX', evm, qor, twin, mismatch, evmQor,
     async signPq(text) { return pqSignatureOf(await q.native.signArbitrary(CHAIN_ID, qor, text)); },
     async sealSecret() { return classicalOf(await q.native.signArbitrary(CHAIN_ID, qor, SEAL_KEY_MESSAGE)); },
     async send(tx) {
