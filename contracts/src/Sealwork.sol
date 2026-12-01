@@ -53,6 +53,12 @@ contract Sealwork {
     mapping(uint256 => Job) public jobs;
     mapping(uint256 => mapping(uint256 => Milestone)) public milestones;
     mapping(address => bytes32) public sealKeyHash;
+    /// where to find things without scanning history (public RPCs cap eth_getLogs at 10,000 blocks)
+    mapping(address => uint64) public sealKeyBlock;
+    mapping(address => uint256[]) internal jobsOf_;
+    mapping(uint256 => string) public titles;
+    mapping(uint256 => uint64) public createdBlock;
+    mapping(uint256 => mapping(uint256 => uint64[])) internal msBlocks;
 
     event SealKeyBound(address indexed account, bytes32 indexed keyHash, bytes recipient);
     event JobCreated(uint256 indexed id, address indexed client, address indexed freelancer, address arbiter, uint256 total, bytes32 terms, string title);
@@ -98,6 +104,7 @@ contract Sealwork {
         bytes32 h = keccak256(recipient);
         _requirePq(msg.sender, abi.encodePacked("Sealwork: my encryption key is ", _hex(h)), pqSig);
         sealKeyHash[msg.sender] = h;
+        sealKeyBlock[msg.sender] = uint64(block.number);
         emit SealKeyBound(msg.sender, h, recipient);
     }
 
@@ -128,6 +135,11 @@ contract Sealwork {
         }
         if (msg.value != total) revert BadInput();
         jobs[id] = Job({ client: msg.sender, freelancer: freelancer, arbiter: arbiter, review: review, milestones: uint32(n), terms: terms });
+        titles[id] = title;
+        createdBlock[id] = uint64(block.number);
+        jobsOf_[msg.sender].push(id);
+        jobsOf_[freelancer].push(id);
+        jobsOf_[arbiter].push(id);
         emit JobCreated(id, msg.sender, freelancer, arbiter, total, terms, title);
     }
 
@@ -148,6 +160,7 @@ contract Sealwork {
         s.keyCommit = keyCommit;
         s.deliveredAt = uint64(block.timestamp);
         s.state = State.Delivered;
+        _mark(id, m);
         emit Delivered(id, m, v, delivery, keyCommit, envelope, ciphertext);
     }
 
@@ -155,18 +168,21 @@ contract Sealwork {
         Milestone storage s = _reviewing(id, m);
         s.state = State.Open;
         if (s.dueBy < block.timestamp + jobs[id].review) s.dueBy = uint64(block.timestamp + jobs[id].review); // a fair window to redo it
+        _mark(id, m);
         emit ChangesRequested(id, m, note);
     }
 
     function accept(uint256 id, uint256 m) external {
         Milestone storage s = _reviewing(id, m);
         s.state = State.Accepted;
+        _mark(id, m);
         emit Accepted(id, m);
     }
 
     function dispute(uint256 id, uint256 m, string calldata reason) external {
         Milestone storage s = _reviewing(id, m);
         s.state = State.Disputed;
+        _mark(id, m);
         emit Disputed(id, m, reason);
     }
 
@@ -175,6 +191,7 @@ contract Sealwork {
         Job storage j = jobs[id];
         if (msg.sender != j.client && msg.sender != j.freelancer) revert NotParty();
         if (milestones[id][m].state != State.Disputed) revert BadState();
+        _mark(id, m);
         emit Evidence(id, m, msg.sender, envelope);
     }
 
@@ -192,6 +209,7 @@ contract Sealwork {
         uint256 refund = s.amount - (uint256(s.amount) * freelancerBps) / 10000;
         s.freelancerBps = freelancerBps;
         s.state = freelancerBps == 0 ? State.Refunded : State.Ruled;
+        _mark(id, m);
         emit Ruled(id, m, freelancerBps, refund);
         if (refund > 0) _pay(j.client, refund);
     }
@@ -211,6 +229,7 @@ contract Sealwork {
         else revert BadState();
         if (keccak256(abi.encodePacked(keyPart)) != s.keyCommit) revert WrongKey();
         s.state = State.Paid;
+        _mark(id, m);
         emit KeyReleased(id, m, keyPart, pay);
         _pay(j.freelancer, pay);
     }
@@ -223,11 +242,17 @@ contract Sealwork {
         if (s.state != State.Open) revert BadState();
         if (block.timestamp <= s.dueBy) revert TooEarly();
         s.state = State.Refunded;
+        _mark(id, m);
         emit Refunded(id, m, s.amount);
         _pay(j.client, s.amount);
     }
 
     // ------------------------------------------------------------------ views
+
+    function jobsOf(address account) external view returns (uint256[] memory) { return jobsOf_[account]; }
+
+    /// blocks holding this milestone's events, oldest first
+    function milestoneBlocks(uint256 id, uint256 m) external view returns (uint64[] memory) { return msBlocks[id][m]; }
 
     function getMilestones(uint256 id) external view returns (Milestone[] memory out) {
         uint256 n = jobs[id].milestones;
@@ -254,6 +279,11 @@ contract Sealwork {
     }
 
     // ------------------------------------------------------------------ internals
+
+    function _mark(uint256 id, uint256 m) internal {
+        uint64[] storage b = msBlocks[id][m];
+        if (b.length == 0 || b[b.length - 1] != block.number) b.push(uint64(block.number));
+    }
 
     function _reviewing(uint256 id, uint256 m) internal view returns (Milestone storage s) {
         Job storage j = jobs[id];

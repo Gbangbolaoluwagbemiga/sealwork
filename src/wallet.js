@@ -1,0 +1,68 @@
+// Two ways in: the QoreX wallet (the real thing), or shared testnet demo personas so anyone can try the full flow
+// without installing a wallet. Both expose the same interface:
+//   { kind, name, evm, qor, signPq(text) -> 0x ML-DSA-87 signature, sealSecret() -> bytes, send({to,data,value}) -> receipt }
+import { createWalletClient, custom, toHex, hexToBytes } from 'viem';
+import { deriveUnifiedAccount } from '@qorechain/sdk';
+import { CHAIN_ID, qore, pub, evmSend, signPq } from './net.js';
+import { SEAL_KEY_MESSAGE } from './core.js';
+
+const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+/** Pull the raw ML-DSA-87 signature out of whatever shape signArbitrary returns (QoreSign message-signing-v1). */
+function pqSignatureOf(r) {
+  const cands = [r?.pq?.signature, r?.pqSignature, r?.pq_signature, r?.hybrid?.pq?.signature, r?.signatures?.pq];
+  for (const c of cands) {
+    if (!c) continue;
+    const u = typeof c === 'string' ? (c.startsWith('0x') ? hexToBytes(c) : b64(c)) : new Uint8Array(c);
+    if (u.length === 4627) return toHex(u);
+  }
+  throw new Error('QoreX returned no ML-DSA-87 signature. Is your post-quantum key registered? (QoreX registers it with your first transfer.)');
+}
+function classicalOf(r) {
+  const c = r?.classical?.signature ?? r?.signature;
+  if (!c) throw new Error('no classical signature in the QoreX response');
+  return typeof c === 'string' ? b64(c) : new Uint8Array(c);
+}
+
+export function hasQoreX() { return typeof window !== 'undefined' && !!window.qorex?.evm && !!window.qorex?.native; }
+
+export async function connectQoreX() {
+  const q = window.qorex;
+  if (!q) throw new Error('QoreX is not installed');
+  await q.native.enable(CHAIN_ID);
+  const key = await q.native.getKey(CHAIN_ID);
+  const qor = key.bech32Address;
+  const [evm] = await q.evm.request({ method: 'eth_requestAccounts' });
+  try { await q.evm.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }); } catch { /* QoreX picks the lane itself */ }
+  const wc = createWalletClient({ chain: qore, transport: custom(q.evm), account: evm });
+  return {
+    kind: 'qorex', name: key.name || 'QoreX', evm, qor,
+    async signPq(text) { return pqSignatureOf(await q.native.signArbitrary(CHAIN_ID, qor, text)); },
+    async sealSecret() { return classicalOf(await q.native.signArbitrary(CHAIN_ID, qor, SEAL_KEY_MESSAGE)); },
+    async send(tx) {
+      const hash = await wc.sendTransaction({ ...tx, account: evm });
+      const rc = await pub.waitForTransactionReceipt({ hash });
+      if (rc.status !== 'success') throw new Error(`transaction reverted: ${hash}`);
+      return rc;
+    },
+  };
+}
+
+// Shared testnet personas. Their phrases are public on purpose: testnet QOR only, never use them for anything real.
+export const PERSONAS = {
+  client: { label: 'Ada, the client', mnemonic: import.meta.env.VITE_DEMO_CLIENT },
+  freelancer: { label: 'Tunde, the designer', mnemonic: import.meta.env.VITE_DEMO_FREELANCER },
+  arbiter: { label: 'Ngozi, the arbiter', mnemonic: import.meta.env.VITE_DEMO_ARBITER },
+};
+
+export async function connectPersona(role) {
+  const p = PERSONAS[role];
+  if (!p?.mnemonic) throw new Error('demo personas are not configured in this build');
+  const a = await deriveUnifiedAccount(p.mnemonic, 0);
+  return {
+    kind: 'demo', role, name: p.label, evm: a.evm, qor: a.cosmos,
+    async signPq(text) { return signPq(a, text); },
+    async sealSecret() { return a.privateKey; },
+    async send(tx) { return evmSend(a, { ...tx, gas: tx.gas ?? 12_000_000n }); },
+  };
+}

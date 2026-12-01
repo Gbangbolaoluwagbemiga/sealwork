@@ -224,6 +224,23 @@ contract SealworkTest is Test {
         sw.bindSealKey("card", new bytes(4627));
     }
 
+    function test_indexesForReaders() public {
+        uint256 id = _job();
+        vm.roll(50);
+        _deliver(id, 0);
+        vm.roll(60);
+        vm.prank(client);
+        sw.accept(id, 0);
+        assertEq(sw.jobsOf(dev)[0], id);
+        assertEq(sw.jobsOf(arb)[0], id);
+        assertEq(sw.titles(id), "Logo and brand kit");
+        uint64[] memory b = sw.milestoneBlocks(id, 0);
+        assertEq(b.length, 2);
+        assertEq(b[0], 50);
+        assertEq(b[1], 60);
+        assertGt(sw.sealKeyBlock(client), 0);
+    }
+
     function test_strangersCannotAct() public {
         uint256 id = _job();
         _deliver(id, 0);

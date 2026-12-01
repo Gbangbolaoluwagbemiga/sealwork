@@ -1,0 +1,88 @@
+// QoreChain testnet helpers (browser and Node): register the ML-DSA-87 key, fund, open EVM windows, send EVM txs.
+// Used by the deploy script and the end-to-end demo. Secrets come from .env and never leave this machine.
+import { StargateClient } from '@cosmjs/stargate';
+import {
+  deriveUnifiedAccount, EthNativeSigner, buildRegisterPqcKeyMsg, signProofOfPossession, openEvmWindowMsg, fetchEvmWindow,
+} from '@qorechain/sdk';
+import { mldsa87 } from '@qorechain/pqc';
+import { createPublicClient, createWalletClient, http, defineChain, concat, toBytes, toHex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+
+export const CHAIN_ID = 'qorechain-diana';
+export const REST = 'https://api-testnet.qore.host';
+export const RPC = 'https://rpc-testnet.qore.host';
+export const EVM_RPC = 'https://evm-testnet.qore.host';
+export const qore = defineChain({ id: 9800, name: 'QoreChain Diana', nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
+export const pub = createPublicClient({ chain: qore, transport: http() });
+const GAS_PRICE = 0.2; // uqor per gas unit on the native lane (floor 0.1)
+
+let stargate;
+const transport = async () => (stargate ??= await StargateClient.connect(RPC));
+
+async function accountSeq(address) {
+  const r = await fetch(`${REST}/cosmos/auth/v1beta1/accounts/${address}`);
+  if (r.status === 404) return null;
+  const j = await r.json();
+  const a = j.account?.base_account ?? j.account ?? {};
+  return { accountNumber: BigInt(a.account_number ?? 0), sequence: BigInt(a.sequence ?? 0) };
+}
+
+export async function balance(address) {
+  const r = await (await fetch(`${REST}/cosmos/bank/v1beta1/balances/${address}`)).json();
+  return BigInt(r.balances?.find((b) => b.denom === 'uqor')?.amount ?? 0);
+}
+
+export async function pqStatus(address) {
+  const r = await fetch(`${REST}/qorechain/pqc/v1/account/${address}`);
+  return r.ok ? r.json() : null;
+}
+
+async function native(acct, messages, { classical = false, gas = 400000 } = {}) {
+  const seq = await accountSeq(acct.cosmos);
+  if (!seq) throw new Error(`${acct.cosmos} has no account yet: fund it first`);
+  const signer = new EthNativeSigner(acct, { rest: REST, signMode: classical ? 'classical' : 'hybrid' });
+  const fee = { amount: [{ denom: 'uqor', amount: String(Math.ceil(gas * GAS_PRICE)) }], gas: String(gas) };
+  const res = await signer.signAndBroadcast(await transport(), { chainId: CHAIN_ID, messages, fee, ...seq });
+  if (res.code !== 0) throw new Error(`tx failed code ${res.code}: ${res.rawLog}`);
+  return res.transactionHash;
+}
+
+/** One-time ML-DSA-87 key registration with proof of possession (the one classical tx the chain accepts). */
+export async function ensureRegistered(acct) {
+  const st = await pqStatus(acct.cosmos);
+  if (st && (st.registered || st.account?.registered || st.public_key || st.account?.public_key)) return 'already';
+  const proofOfPossession = signProofOfPossession({ chainId: CHAIN_ID, account: acct.cosmos, keypair: acct.pqc, algorithmId: 1 });
+  const msg = buildRegisterPqcKeyMsg(acct.cosmos, { pqcKeypair: acct.pqc, ecdsaPubkey: acct.publicKey, keyType: 'eth_secp256k1', proofOfPossession });
+  return native(acct, [msg], { classical: true });
+}
+
+export async function send(from, toQor, uqor) {
+  return native(from, [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: { fromAddress: from.cosmos, toAddress: toQor, amount: [{ denom: 'uqor', amount: String(uqor) }] } }], { gas: 200000 });
+}
+
+/** Open an EVM authorisation window (hybrid-signed on the native lane) if none is live with room left. */
+export async function ensureWindow(acct, { txs = 20, value = 50_000_000n, blocks = 3000 } = {}) {
+  const w = await fetchEvmWindow({ rest: REST, address: acct.cosmos }).catch(() => null);
+  if (w?.live && w.remainingTxs > 1n && w.remainingValue > value / 4n && w.remainingBlocks > 60n) return 'live';
+  return native(acct, [openEvmWindowMsg({ sender: acct.cosmos, blocks, maxTxs: txs, maxValue: String(value) })], { gas: 300000 });
+}
+
+export function wallet(acct) {
+  return createWalletClient({ account: privateKeyToAccount(toHex(acct.privateKey)), chain: qore, transport: http() });
+}
+
+/** Send an EVM tx inside the window: open it first, THEN read the nonce (opening advances it). */
+export async function evmSend(acct, tx) {
+  await ensureWindow(acct);
+  const w = wallet(acct);
+  const nonce = await pub.getTransactionCount({ address: acct.evm, blockTag: 'pending' });
+  const hash = await w.sendTransaction({ ...tx, nonce });
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  if (rc.status !== 'success') throw new Error(`EVM tx reverted: ${hash}`);
+  return rc;
+}
+
+/** What QoreX's signArbitrary signs with ML-DSA-87: "qorechain-msg-v1|<chain>|" + text */
+export function signPq(acct, text) {
+  return toHex(mldsa87.sign(acct.pqc.secretKey, concat([toBytes(`qorechain-msg-v1|${CHAIN_ID}|`), toBytes(text)])));
+}
