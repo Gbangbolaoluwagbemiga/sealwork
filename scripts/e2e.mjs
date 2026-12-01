@@ -24,6 +24,11 @@ for (const a of [client, dev, arb]) {
   if ((await Q.balance(a.cosmos)) < 3_000_000n) say(`fund ${a.name}: ${await Q.send(dep, a.cosmos, 8_000_000)}`);
   say(`${a.name} PQ key: ${await Q.ensureRegistered(a)}`);
 }
+{
+  const depUsd = await Q.pub.readContract({ address: Q.FUSD, abi: Q.ERC20_ABI, functionName: 'balanceOf', args: [dep.evm] });
+  const cUsd = await Q.pub.readContract({ address: Q.FUSD, abi: Q.ERC20_ABI, functionName: 'balanceOf', args: [client.evm] });
+  if (cUsd < 250_000000n && depUsd >= 300_000000n) say(`fund client with 300 fUSD: ${await Q.sendDenom(dep, client.cosmos, `erc20:${Q.FUSD}`, 300_000000)}`);
+}
 if (process.argv.includes('--setup')) process.exit(0);
 
 // 2. deploy once
@@ -36,11 +41,13 @@ if (!address || (await Q.pub.getCode({ address })) === undefined) {
   say(`deployed Sealwork at ${address} ${tx(rc.transactionHash)}`);
 } else say(`Sealwork at ${address}`);
 
+Q.scopeWindowsTo([address]); // later windows are scoped to the contract that checks our ML-DSA-87 signatures
 const read = (fn, args = []) => Q.pub.readContract({ address, abi, functionName: fn, args });
 const call = async (who, fn, args, value) => {
   const rc = await Q.evmSend(who, { to: address, data: encodeFunctionData({ abi, functionName: fn, args }), value, gas: 12_000_000n });
   return rc;
 };
+const call2 = (who, to, abi2, fn, args) => Q.evmSend(who, { to, data: encodeFunctionData({ abi: abi2, functionName: fn, args }), gas: 200_000n });
 const events = (rc) => rc.logs.filter((l) => l.address.toLowerCase() === address.toLowerCase()).map((l) => decodeEventLog({ abi, ...l }));
 
 for (const a of [dep, client, dev, arb]) say(`${a.name} pqReady on chain (0x0a02): ${await read('pqReady', [a.evm])}`);
@@ -65,9 +72,22 @@ const rcp = (n) => C.recipientFromBytes(C.recipientBytes(keysOf[n]));
 
 // 4. client funds a two-milestone job
 const now = BigInt(Math.floor(Date.now() / 1000));
-let rc = await call(client, 'createJob', [dev.evm, arb.evm, [parseEther('1.5'), parseEther('1')], [now + 86400n, now + 172800n], 120n, keccak256(new TextEncoder().encode('Brief: brand kit, logo in SVG and PNG, 3 colourways.')), 'Brand kit for a Lagos bakery'], parseEther('2.5'));
+const usdBal = await Q.pub.readContract({ address: Q.FUSD, abi: Q.ERC20_ABI, functionName: 'balanceOf', args: [client.evm] });
+const useUsd = usdBal >= 250_000000n;
+const brief = keccak256(new TextEncoder().encode('Brief: brand kit, logo in SVG and PNG, 3 colourways.'));
+const dues = [now + 86400n, now + 172800n];
+let rc;
+if (useUsd) {
+  const a = await call2(client, Q.FUSD, Q.ERC20_ABI, 'approve', [address, 250_000000n]);
+  say(`client approved 250 fUSD ${tx(a.transactionHash)}`);
+  rc = await call(client, 'createJob', [Q.FUSD, dev.evm, arb.evm, [150_000000n, 100_000000n], dues, 120n, brief, 'Brand kit for a Lagos bakery']);
+} else {
+  rc = await call(client, 'createJob', ['0x0000000000000000000000000000000000000000', dev.evm, arb.evm, [parseEther('1.5'), parseEther('1')], dues, 120n, brief, 'Brand kit for a Lagos bakery'], parseEther('2.5'));
+}
+const unit = useUsd ? 'fUSD' : 'QOR';
+const fmt = (v) => (useUsd ? (Number(v) / 1e6).toFixed(2) : formatEther(v));
 const id = events(rc).find((e) => e.eventName === 'JobCreated').args.id;
-say(`job ${id} created, 2.5 QOR escrowed ${tx(rc.transactionHash)}`);
+say(`job ${id} created, ${useUsd ? '250 fUSD' : '2.5 QOR'} escrowed ${tx(rc.transactionHash)}`);
 
 // 5. milestone 0: deliver, accept, claim (payment and key in one transaction), client opens the file
 const file = { name: 'brand-kit-v1.txt', type: 'text/plain', bytes: new TextEncoder().encode('Sealwork e2e deliverable: logo.svg, palette.pdf, usage-guide.md\n'.repeat(40)) };
@@ -89,14 +109,13 @@ say(`client tries to open before paying: ${early ? 'OPENED (bad)' : 'refused (ne
 rc = await call(client, 'accept', [id, 0n]);
 say(`client accepted milestone 0 ${tx(rc.transactionHash)}`);
 const k2 = C.openOwnK2(ev0.envelope, keysOf.freelancer); // the freelancer recovers K2 from chain with its own key
-const devBefore = await Q.pub.getBalance({ address: dev.evm });
+
 rc = await call(dev, 'claim', [id, 0n, k2]);
 const rel = events(rc).find((e) => e.eventName === 'KeyReleased').args;
-say(`freelancer claimed: paid ${formatEther(rel.paid)} QOR and released K2 in the same tx ${tx(rc.transactionHash)}`);
+say(`freelancer claimed: paid ${fmt(rel.paid)} ${unit} and released K2 in the same tx ${tx(rc.transactionHash)}`);
 const opened = await C.openDelivery({ envelope: ev0.envelope, ciphertext: ev0.ciphertext, keyPart: rel.keyPart, keys: keysOf.client, ctx: { jobId: Number(id), milestone: 0, version: 1 } });
 say(`client opened "${opened.name}" (${opened.bytes.length} B) with K1 (ML-KEM) + K2 (chain): ${new TextDecoder().decode(opened.bytes) === new TextDecoder().decode(file.bytes) ? 'matches' : 'MISMATCH'}`);
 say(`an outsider with the whole chain history and K2: ${(await C.tryWithoutK1({ ciphertext: ev0.ciphertext, keyPart: rel.keyPart, ctx: { jobId: Number(id), milestone: 0, version: 1 } })) ? 'OPENED (bad)' : 'cannot open (K1 is under ML-KEM-1024)'}`);
-say(`freelancer balance up ${formatEther((await Q.pub.getBalance({ address: dev.evm })) - devBefore)} QOR (minus gas)`);
 
 // 6. milestone 1: dispute, the freelancer seals K2 to the arbiter, the arbiter opens it and rules 70/30
 const d1 = await deliverIt(1, { name: 'brand-kit-v2.txt', type: 'text/plain', bytes: new TextEncoder().encode('half of the colourways\n'.repeat(30)) });
@@ -111,7 +130,7 @@ say(`arbiter opened the disputed work: "${arbView.name}" (${arbView.bytes.length
 const rsig = Q.signPq(arb, await read('rulingText', [id, 1n, ev1.delivery, 7000]));
 rc = await call(arb, 'rule', [id, 1n, 7000, rsig]);
 const ruled = events(rc).find((e) => e.eventName === 'Ruled').args;
-say(`arbiter ruled 70% to the freelancer, ML-DSA-87 signature verified on chain; client refunded ${formatEther(ruled.refunded)} QOR ${tx(rc.transactionHash)}`);
+say(`arbiter ruled 70% to the freelancer, ML-DSA-87 signature verified on chain; client refunded ${fmt(ruled.refunded)} ${unit} ${tx(rc.transactionHash)}`);
 rc = await call(dev, 'claim', [id, 1n, C.openOwnK2(ev1.envelope, keysOf.freelancer)]);
 say(`freelancer claimed the 70% by releasing K2 ${tx(rc.transactionHash)}`);
 

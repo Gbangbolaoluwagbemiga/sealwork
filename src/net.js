@@ -12,6 +12,9 @@ export const CHAIN_ID = 'qorechain-diana';
 export const REST = 'https://api-testnet.qore.host';
 export const RPC = 'https://rpc-testnet.qore.host';
 export const EVM_RPC = 'https://evm-testnet.qore.host';
+export const FUSD = '0x97143B771D34ddb9130b807b135Ae675A5a963CA'; // testnet fUSD (6 decimals), from the faucet
+let SCOPE = []; // contracts whose PQ signature checks the window is scoped to
+export function scopeWindowsTo(addrs) { SCOPE = addrs; }
 export const qore = defineChain({ id: 9800, name: 'QoreChain Diana', nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 }, rpcUrls: { default: { http: [EVM_RPC] } } });
 export const pub = createPublicClient({ chain: qore, transport: http() });
 const GAS_PRICE = 0.2; // uqor per gas unit on the native lane (floor 0.1)
@@ -64,7 +67,7 @@ export async function send(from, toQor, uqor) {
 export async function ensureWindow(acct, { txs = 20, value = 50_000_000n, blocks = 3000 } = {}) {
   const w = await fetchEvmWindow({ rest: REST, address: acct.cosmos }).catch(() => null);
   if (w?.live && w.remainingTxs > 1n && w.remainingValue > value / 4n && w.remainingBlocks > 60n) return 'live';
-  return native(acct, [openEvmWindowMsg({ sender: acct.cosmos, blocks, maxTxs: txs, maxValue: String(value) })], { gas: 300000 });
+  return native(acct, [openEvmWindowMsg({ sender: acct.cosmos, blocks, maxTxs: txs, maxValue: String(value), ...(SCOPE.length ? { validators: SCOPE } : {}) })], { gas: 300000 });
 }
 
 export function wallet(acct) {
@@ -107,3 +110,13 @@ export async function kemKeyOf(address) {
     return { registered: true, publicKey: bytes, height: k.registered_height ?? k.registeredHeight, raw: j };
   } catch { return null; }
 }
+
+/** Move a bank coin (QOR or an erc20: denom such as fUSD) on the native lane. */
+export async function sendDenom(from, toQor, denom, amount) {
+  return native(from, [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: { fromAddress: from.cosmos, toAddress: toQor, amount: [{ denom, amount: String(amount) }] } }], { gas: 200000 });
+}
+export const ERC20_ABI = [
+  { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] },
+  { type: 'function', name: 'allowance', stateMutability: 'view', inputs: [{ type: 'address' }, { type: 'address' }], outputs: [{ type: 'uint256' }] },
+  { type: 'function', name: 'approve', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [{ type: 'bool' }] },
+];

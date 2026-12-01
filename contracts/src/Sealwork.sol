@@ -6,6 +6,11 @@ interface IPqcVerify {
     function pqcVerify(bytes calldata pubkey, bytes calldata signature, bytes calldata message) external view returns (bool);
 }
 
+interface IERC20 {
+    function transfer(address to, uint256 amount) external returns (bool);
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
+}
+
 interface IPqcKeyStatus {
     function pqcKeyStatus(address account) external view returns (bool registered, uint8 algorithmId, bytes memory pubkey, bool possessionProven);
 }
@@ -34,6 +39,7 @@ contract Sealwork {
         uint64 review; // seconds the client has to accept, ask for changes or dispute
         uint32 milestones;
         bytes32 terms; // hash of the agreed brief and acceptance criteria
+        address token; // ERC-20 the escrow is held in (fUSD on the testnet), or 0 for native QOR
     }
 
     struct Milestone {
@@ -61,7 +67,7 @@ contract Sealwork {
     mapping(uint256 => mapping(uint256 => uint64[])) internal msBlocks;
 
     event SealKeyBound(address indexed account, bytes32 indexed keyHash, bytes recipient);
-    event JobCreated(uint256 indexed id, address indexed client, address indexed freelancer, address arbiter, uint256 total, bytes32 terms, string title);
+    event JobCreated(uint256 indexed id, address indexed client, address indexed freelancer, address arbiter, address token, uint256 total, bytes32 terms, string title);
     event Delivered(uint256 indexed id, uint256 indexed milestone, uint32 version, bytes32 delivery, bytes32 keyCommit, bytes envelope, bytes ciphertext);
     event ChangesRequested(uint256 indexed id, uint256 indexed milestone, string note);
     event Accepted(uint256 indexed id, uint256 indexed milestone);
@@ -111,6 +117,7 @@ contract Sealwork {
     // ------------------------------------------------------------------ jobs
 
     function createJob(
+        address token,
         address freelancer,
         address arbiter,
         uint128[] calldata amounts,
@@ -133,14 +140,19 @@ contract Sealwork {
             total += amounts[i];
             milestones[id][i] = Milestone({ amount: amounts[i], dueBy: dueBy[i], deliveredAt: 0, state: State.Open, freelancerBps: 0, deliveries: 0, delivery: 0, keyCommit: 0 });
         }
-        if (msg.value != total) revert BadInput();
-        jobs[id] = Job({ client: msg.sender, freelancer: freelancer, arbiter: arbiter, review: review, milestones: uint32(n), terms: terms });
+        if (token == address(0)) {
+            if (msg.value != total) revert BadInput();
+        } else {
+            if (msg.value != 0) revert BadInput();
+            _pull(token, msg.sender, total);
+        }
+        jobs[id] = Job({ client: msg.sender, freelancer: freelancer, arbiter: arbiter, review: review, milestones: uint32(n), terms: terms, token: token });
         titles[id] = title;
         createdBlock[id] = uint64(block.number);
         jobsOf_[msg.sender].push(id);
         jobsOf_[freelancer].push(id);
         jobsOf_[arbiter].push(id);
-        emit JobCreated(id, msg.sender, freelancer, arbiter, total, terms, title);
+        emit JobCreated(id, msg.sender, freelancer, arbiter, token, total, terms, title);
     }
 
     /// The freelancer delivers: the ciphertext and the sealed half key travel in calldata and live in the event log.
@@ -211,7 +223,7 @@ contract Sealwork {
         s.state = freelancerBps == 0 ? State.Refunded : State.Ruled;
         _mark(id, m);
         emit Ruled(id, m, freelancerBps, refund);
-        if (refund > 0) _pay(j.client, refund);
+        if (refund > 0) _pay(j.token, j.client, refund);
     }
 
     /// The freelancer gets paid by revealing K2: after acceptance, after a ruling in their favour, or once the review
@@ -231,7 +243,7 @@ contract Sealwork {
         s.state = State.Paid;
         _mark(id, m);
         emit KeyReleased(id, m, keyPart, pay);
-        _pay(j.freelancer, pay);
+        _pay(j.token, j.freelancer, pay);
     }
 
     /// Nothing delivered by the deadline: the client takes the milestone back.
@@ -244,7 +256,7 @@ contract Sealwork {
         s.state = State.Refunded;
         _mark(id, m);
         emit Refunded(id, m, s.amount);
-        _pay(j.client, s.amount);
+        _pay(j.token, j.client, s.amount);
     }
 
     // ------------------------------------------------------------------ views
@@ -308,9 +320,20 @@ contract Sealwork {
         return abi.encodePacked("Sealwork: ruling on job ", _dec(id), " milestone ", _dec(m), " delivery ", _hex(delivery), ": freelancer gets ", _dec(bps), "/10000");
     }
 
-    function _pay(address to, uint256 amount) internal {
-        (bool ok,) = to.call{ value: amount }("");
-        if (!ok) revert TransferFailed();
+    function _pay(address token, address to, uint256 amount) internal {
+        if (amount == 0) return;
+        if (token == address(0)) {
+            (bool ok,) = to.call{ value: amount }("");
+            if (!ok) revert TransferFailed();
+        } else {
+            (bool ok, bytes memory r) = token.call(abi.encodeCall(IERC20.transfer, (to, amount)));
+            if (!ok || (r.length != 0 && !abi.decode(r, (bool)))) revert TransferFailed();
+        }
+    }
+
+    function _pull(address token, address from, uint256 amount) internal {
+        (bool ok, bytes memory r) = token.call(abi.encodeCall(IERC20.transferFrom, (from, address(this), amount)));
+        if (!ok || (r.length != 0 && !abi.decode(r, (bool)))) revert TransferFailed();
     }
 
     function _dec(uint256 v) internal pure returns (bytes memory) {

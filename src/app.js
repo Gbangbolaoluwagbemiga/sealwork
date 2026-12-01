@@ -1,8 +1,8 @@
-import { encodeFunctionData, decodeEventLog, parseEther, formatEther, keccak256, toBytes, isAddress, getAddress } from 'viem';
+import { encodeFunctionData, decodeEventLog, parseEther, formatEther, parseUnits, formatUnits, keccak256, toBytes, isAddress, getAddress } from 'viem';
 import ART from '../contracts/out/Sealwork.sol/Sealwork.json';
 import DEP from '../deployments/testnet.json';
 import * as C from './core.js';
-import { pub, kemKeyOf } from './net.js';
+import { pub, kemKeyOf, FUSD, ERC20_ABI, scopeWindowsTo } from './net.js';
 import { hasQoreX, connectQoreX, connectPersona, PERSONAS } from './wallet.js';
 
 const abi = ART.abi;
@@ -15,6 +15,10 @@ const h = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt
 const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '');
 const txLink = (hash, label = 'tx') => `<a class="tx" href="${EXPLORER}/tx/${hash}" target="_blank" rel="noopener">${label} ↗</a>`;
 const app = $('#app');
+scopeWindowsTo([ADDRESS]);
+const ZERO = '0x0000000000000000000000000000000000000000';
+const isUsd = (token) => token && token.toLowerCase() === FUSD.toLowerCase();
+const money = (token, v) => (isUsd(token) ? `${Number(formatUnits(v, 6)).toLocaleString(undefined, { maximumFractionDigits: 2 })} fUSD` : `${formatEther(v)} QOR`);
 
 let W = null; // connected wallet
 let KEYS = null; // this wallet's ML-KEM/X25519 keys
@@ -173,12 +177,12 @@ async function jobsView() {
   const [idc, ids] = await Promise.all([identityCard(), read('jobsOf', [W.evm])]);
   const mine = (await Promise.all([...new Set(ids)].reverse().map(async (id) => {
     const [j, title, ms] = await Promise.all([read('jobs', [id]), read('titles', [id]), read('getMilestones', [id])]);
-    return { args: { id, client: j[0], freelancer: j[1], arbiter: j[2], title, total: ms.reduce((a, m) => a + m.amount, 0n) } };
+    return { args: { id, client: j[0], freelancer: j[1], arbiter: j[2], token: j[6], title, total: ms.reduce((a, m) => a + m.amount, 0n) } };
   })));
   const role = (l) => (l.args.client.toLowerCase() === W.evm.toLowerCase() ? 'client' : l.args.freelancer.toLowerCase() === W.evm.toLowerCase() ? 'freelancer' : 'arbiter');
   app.innerHTML = `${idc}
   <div class="row-head"><h2>Your jobs</h2><button class="btn primary" id="new">New job</button></div>
-  ${mine.length ? `<div class="jobs">${mine.map((l) => `<a class="job" href="#/job/${l.args.id}"><div><b>${h(l.args.title)}</b><span class="role ${role(l)}">${role(l)}</span></div><div class="meta">#${l.args.id} · ${formatEther(l.args.total)} QOR · client ${short(l.args.client)} · freelancer ${short(l.args.freelancer)}</div></a>`).join('')}</div>` : '<p class="empty">No jobs yet. Create one as the client, or switch persona.</p>'}`;
+  ${mine.length ? `<div class="jobs">${mine.map((l) => `<a class="job" href="#/job/${l.args.id}"><div><b>${h(l.args.title)}</b><span class="role ${role(l)}">${role(l)}</span></div><div class="meta">#${l.args.id} · ${money(l.args.token, l.args.total)} · client ${short(l.args.client)} · freelancer ${short(l.args.freelancer)}</div></a>`).join('')}</div>` : '<p class="empty">No jobs yet. Create one as the client, or switch persona.</p>'}`;
   $('#bind')?.addEventListener('click', (e) => bindKey(e.currentTarget));
   $('#new').addEventListener('click', () => { location.hash = '#/new'; });
 }
@@ -193,10 +197,11 @@ function newJobView() {
       <label>Freelancer address<input id="fl" placeholder="0x…" value="${demo ? DEP.demo?.freelancer || '' : ''}"></label>
       <label>Arbiter address<input id="ar" placeholder="0x…" value="${demo ? DEP.demo?.arbiter || '' : ''}"></label>
     </div>
+    <label>Pay in<select id="cur"><option value="usd" selected>fUSD (testnet stablecoin)</option><option value="qor">QOR</option></select></label>
     <div id="ms"></div>
     <button class="btn ghost sm" id="addms">+ Milestone</button>
     <label>Review window<select id="rev"><option value="300">5 minutes (demo)</option><option value="86400">1 day</option><option value="259200" selected>3 days</option><option value="604800">7 days</option></select></label>
-    <div class="total">Escrow: <b id="tot">0</b> QOR</div>
+    <div class="total">Escrow: <b id="tot">0</b></div>
     <button class="btn primary" id="create">Fund escrow</button>
   </div>`;
   if (demo) $('#rev').value = '300';
@@ -204,23 +209,31 @@ function newJobView() {
   const addMs = (amt = '', days = 3) => {
     const d = document.createElement('div');
     d.className = 'two ms';
-    d.innerHTML = `<label>Milestone amount (QOR)<input class="amt" type="number" step="0.01" min="0.01" value="${amt}"></label><label>Due in (days)<input class="due" type="number" min="1" value="${days}"></label>`;
+    d.innerHTML = `<label>Milestone amount<input class="amt" type="number" step="0.01" min="0.01" value="${amt}"></label><label>Due in (days)<input class="due" type="number" min="1" value="${days}"></label>`;
     ms.append(d);
     d.querySelector('.amt').addEventListener('input', total);
   };
-  const total = () => { $('#tot').textContent = [...app.querySelectorAll('.amt')].reduce((s, i) => s + (+i.value || 0), 0).toFixed(2); };
-  addMs(demo ? '1.5' : '', 3);
-  addMs(demo ? '1' : '', 7);
+  const total = () => { $('#tot').textContent = `${[...app.querySelectorAll('.amt')].reduce((s, i) => s + (+i.value || 0), 0).toFixed(2)} ${$('#cur').value === 'usd' ? 'fUSD' : 'QOR'}`; };
+  $('#cur').addEventListener('change', total);
+  addMs(demo ? '150' : '', 3);
+  addMs(demo ? '100' : '', 7);
   total();
   $('#addms').addEventListener('click', () => addMs());
   $('#create').addEventListener('click', (e) => busy(e.currentTarget, 'Funding…', async () => {
     const fl = $('#fl').value.trim(), ar = $('#ar').value.trim();
     if (!isAddress(fl) || !isAddress(ar)) throw new Error('Enter valid 0x addresses for the freelancer and the arbiter.');
-    const amts = [...app.querySelectorAll('.amt')].map((i) => parseEther(i.value || '0'));
+    const usd = $('#cur').value === 'usd';
+    const amts = [...app.querySelectorAll('.amt')].map((i) => (usd ? parseUnits(i.value || '0', 6) : parseEther(i.value || '0')));
+    if (amts.some((a) => a <= 0n)) throw new Error('Every milestone needs an amount.');
     const now = BigInt(Math.floor(Date.now() / 1000));
     const dues = [...app.querySelectorAll('.due')].map((i) => now + BigInt(Math.max(1, +i.value || 1)) * 86400n);
-    const value = amts.reduce((a, b) => a + b, 0n);
-    const rc = await send('createJob', [getAddress(fl), getAddress(ar), amts, dues, BigInt($('#rev').value), keccak256(toBytes($('#brief').value)), $('#title').value.trim() || 'Untitled'], value);
+    const total = amts.reduce((a, b) => a + b, 0n);
+    if (usd) {
+      const [bal, allow] = await Promise.all([pub.readContract({ address: FUSD, abi: ERC20_ABI, functionName: 'balanceOf', args: [W.evm] }), pub.readContract({ address: FUSD, abi: ERC20_ABI, functionName: 'allowance', args: [W.evm, ADDRESS] })]);
+      if (bal < total) throw new Error(`You hold ${money(FUSD, bal)}. Get fUSD from the QoreChain faucet first.`);
+      if (allow < total) { toast('Step 1 of 2: approve fUSD for the escrow.'); await W.send({ to: FUSD, data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [ADDRESS, total] }) }); }
+    }
+    const rc = await send('createJob', [usd ? FUSD : ZERO, getAddress(fl), getAddress(ar), amts, dues, BigInt($('#rev').value), keccak256(toBytes($('#brief').value)), $('#title').value.trim() || 'Untitled'], usd ? 0n : total);
     const id = eventsOf(rc).find((x) => x.eventName === 'JobCreated').args.id;
     LS.set(`sw-brief-${id}`, $('#brief').value);
     toast(`Job #${id} funded. ${txLink(rc.transactionHash)}`, 'ok');
@@ -234,6 +247,7 @@ async function jobView(id) {
   const idn = BigInt(id);
   const [job, ms, title] = await Promise.all([read('jobs', [idn]), read('getMilestones', [idn]), read('titles', [idn])]);
   const [client, freelancer, arbiter, review] = job;
+  const token = job[6];
   const me = W.evm.toLowerCase();
   const role = me === client.toLowerCase() ? 'client' : me === freelancer.toLowerCase() ? 'freelancer' : me === arbiter.toLowerCase() ? 'arbiter' : 'viewer';
   const evs = Object.fromEntries(await Promise.all(ms.map(async (_, i) => [i, await milestoneEvents(idn, i)])));
@@ -246,11 +260,11 @@ async function jobView(id) {
     <div class="parties"><div><span class="lbl">Client</span><code>${short(client)}</code></div><div><span class="lbl">Freelancer</span><code>${short(freelancer)}</code></div><div><span class="lbl">Arbiter</span><code>${short(arbiter)}</code></div><div><span class="lbl">Review window</span>${Number(review) >= 86400 ? `${Number(review) / 86400} days` : `${Number(review) / 60} min`}</div></div>
     ${LS.get(`sw-brief-${id}`) ? `<p class="brief">${h(LS.get(`sw-brief-${id}`))}</p>` : ''}
   </div>
-  ${ms.map((m, i) => milestoneCard(idn, i, m, evs[i] || [], { role, review: Number(review), now })).join('')}`;
+  ${ms.map((m, i) => milestoneCard(idn, i, m, evs[i] || [], { role, review: Number(review), now, token })).join('')}`;
   wire(idn, ms, evs, { role });
 }
 
-function milestoneCard(id, i, m, evs, { role, review, now }) {
+function milestoneCard(id, i, m, evs, { role, review, now, token }) {
   const st = STATE[m.state];
   const last = [...evs].reverse().find((e) => e.name === 'Delivered');
   const reviewEnds = Number(m.deliveredAt) + review;
@@ -260,19 +274,19 @@ function milestoneCard(id, i, m, evs, { role, review, now }) {
   const acts = [];
   if (role === 'freelancer' && st === 'Open') acts.push(`<label class="drop">Drop the work here, or pick a file<input type="file" data-act="deliver" data-m="${i}"></label>`);
   if (role === 'client' && st === 'Delivered' && left > 0) acts.push(`<button class="btn primary" data-act="accept" data-m="${i}">Accept</button><button class="btn ghost" data-act="changes" data-m="${i}">Ask for changes</button><button class="btn danger" data-act="dispute" data-m="${i}">Dispute</button>`);
-  if (role === 'freelancer' && (st === 'Accepted' || st === 'Ruled' || (st === 'Delivered' && left <= 0))) acts.push(`<button class="btn primary" data-act="claim" data-m="${i}">Claim ${st === 'Ruled' ? (Number(m.freelancerBps) / 100) + '%' : formatEther(m.amount) + ' QOR'} and unlock the work</button>`);
+  if (role === 'freelancer' && (st === 'Accepted' || st === 'Ruled' || (st === 'Delivered' && left <= 0))) acts.push(`<button class="btn primary" data-act="claim" data-m="${i}">Claim ${st === 'Ruled' ? (Number(m.freelancerBps) / 100) + '%' : money(token, m.amount)} and unlock the work</button>`);
   if (role === 'freelancer' && st === 'Disputed' && !evidence) acts.push(`<button class="btn ghost" data-act="evidence" data-m="${i}">Seal the key half to the arbiter</button>`);
   if (role === 'arbiter' && st === 'Disputed') acts.push(`${evidence ? `<button class="btn ghost" data-act="arbopen" data-m="${i}">Open the disputed work</button>` : '<span class="hint">Waiting for the freelancer to seal the key half to you.</span>'}<div class="rule"><input type="range" min="0" max="100" step="5" value="50" data-m="${i}" class="bps"><span class="bpsv">50% to the freelancer</span><button class="btn primary" data-act="rule" data-m="${i}">Sign ruling</button></div>`);
   if (role === 'client' && st === 'Open' && now > Number(m.dueBy)) acts.push(`<button class="btn ghost" data-act="late" data-m="${i}">Refund (deadline passed)</button>`);
   if (released && (role === 'client' || role === 'freelancer')) acts.push(`<button class="btn primary" data-act="open" data-m="${i}">Open the delivered work</button>`);
   if (st === 'Delivered' && role === 'client' && last) acts.push(`<button class="btn ghost" data-act="peek" data-m="${i}">Try to open it now</button>`);
   return `<div class="card ms st-${st.toLowerCase()}">
-    <div class="row-head"><h3>Milestone ${i + 1} · ${formatEther(m.amount)} QOR</h3><span class="state">${st}${st === 'Delivered' ? (left > 0 ? ` · review <span data-deadline="${reviewEnds}">${fmtLeft(left)}</span> left` : ' · review over') : ''}</span></div>
+    <div class="row-head"><h3>Milestone ${i + 1} · ${money(token, m.amount)}</h3><span class="state">${st}${st === 'Delivered' ? (left > 0 ? ` · review <span data-deadline="${reviewEnds}">${fmtLeft(left)}</span> left` : ' · review over') : ''}</span></div>
     ${stepper(st)}
     ${last ? proof(last, m) : `<p class="hint">Due ${new Date(Number(m.dueBy) * 1000).toLocaleString()}</p>`}
     <div class="acts">${acts.join('')}</div>
     <div class="out" id="out-${i}"></div>
-    ${evs.length ? `<ol class="tl">${evs.map((e) => `<li><b>${label(e)}</b> ${txLink(e.transactionHash)}</li>`).join('')}</ol>` : ''}
+    ${evs.length ? `<ol class="tl">${evs.map((e) => `<li><b>${label(e, token)}</b> ${txLink(e.transactionHash)}</li>`).join('')}</ol>` : ''}
   </div>`;
 }
 
@@ -291,7 +305,7 @@ setInterval(() => {
   });
 }, 1000);
 const fmtLeft = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.max(0, Math.floor(s / 60))}m ${s % 60}s`);
-function label(e) {
+function label(e, token) {
   const a = e.args;
   switch (e.name) {
     case 'Delivered': return `Delivered v${a.version}: ${a.ciphertext.length / 2 - 1} B sealed, receipt ML-DSA-87 verified`;
@@ -299,9 +313,9 @@ function label(e) {
     case 'Accepted': return 'Accepted by the client';
     case 'Disputed': return `Disputed: “${h(a.reason)}”`;
     case 'Evidence': return 'Key half sealed to the arbiter (ML-KEM-1024)';
-    case 'Ruled': return `Ruling: ${Number(a.freelancerBps) / 100}% to the freelancer, ML-DSA-87 verified; ${formatEther(a.refunded)} QOR refunded`;
-    case 'KeyReleased': return `Paid ${formatEther(a.paid)} QOR and released the key half <code>${a.keyPart.slice(0, 12)}…</code>`;
-    case 'Refunded': return `Refunded ${formatEther(a.amount)} QOR`;
+    case 'Ruled': return `Ruling: ${Number(a.freelancerBps) / 100}% to the freelancer, ML-DSA-87 verified; ${money(token, a.refunded)} refunded`;
+    case 'KeyReleased': return `Paid ${money(token, a.paid)} and released the key half <code>${a.keyPart.slice(0, 12)}…</code>`;
+    case 'Refunded': return `Refunded ${money(token, a.amount)}`;
     default: return e.name;
   }
 }
@@ -362,7 +376,7 @@ function wire(id, ms, evs, { role }) {
           const k2 = C.openOwnK2(lastDelivery(m).args.envelope, KEYS);
           const rc = await send('claim', [id, BigInt(m), k2]);
           const rel = eventsOf(rc).find((x) => x.eventName === 'KeyReleased').args;
-          toast(`Paid ${formatEther(rel.paid)} QOR. The key half is public now, so the client can open the work. ${txLink(rc.transactionHash)}`, 'ok');
+          toast(`Paid ${money((await read('jobs', [id]))[6], rel.paid)}. The key half is public now, so the client can open the work. ${txLink(rc.transactionHash)}`, 'ok');
           break;
         }
         case 'evidence': {

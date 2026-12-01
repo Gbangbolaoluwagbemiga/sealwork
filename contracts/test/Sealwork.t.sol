@@ -21,6 +21,15 @@ contract MockVerify {
     }
 }
 
+contract MockUSD {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+    function mint(address to, uint256 a) external { balanceOf[to] += a; }
+    function approve(address s, uint256 a) external returns (bool) { allowance[msg.sender][s] = a; return true; }
+    function transfer(address to, uint256 a) external returns (bool) { balanceOf[msg.sender] -= a; balanceOf[to] += a; return true; }
+    function transferFrom(address f, address to, uint256 a) external returns (bool) { allowance[f][msg.sender] -= a; balanceOf[f] -= a; balanceOf[to] += a; return true; }
+}
+
 contract SealworkTest is Test {
     Sealwork sw;
     MockKeys keys = MockKeys(address(0x0a02));
@@ -71,7 +80,7 @@ contract SealworkTest is Test {
         due[0] = uint64(block.timestamp + 7 days);
         due[1] = uint64(block.timestamp + 14 days);
         vm.prank(client);
-        id = sw.createJob{ value: 5 ether }(dev, arb, amts, due, 3 days, keccak256("brief"), "Logo and brand kit");
+        id = sw.createJob{ value: 5 ether }(address(0), dev, arb, amts, due, 3 days, keccak256("brief"), "Logo and brand kit");
     }
 
     function _deliver(uint256 id, uint256 m) internal returns (bytes32 delivery) {
@@ -217,7 +226,7 @@ contract SealworkTest is Test {
         due[0] = uint64(block.timestamp + 1 days);
         vm.prank(client);
         vm.expectRevert(abi.encodeWithSelector(Sealwork.NoSealKey.selector, eve));
-        sw.createJob{ value: 1 ether }(eve, arb, amts, due, 1 days, 0, "t");
+        sw.createJob{ value: 1 ether }(address(0), eve, arb, amts, due, 1 days, 0, "t");
         address nokey = makeAddr("nokey");
         vm.prank(nokey);
         vm.expectRevert(abi.encodeWithSelector(Sealwork.NoPqKey.selector, nokey));
@@ -239,6 +248,29 @@ contract SealworkTest is Test {
         assertEq(b[0], 50);
         assertEq(b[1], 60);
         assertGt(sw.sealKeyBlock(client), 0);
+    }
+
+    function test_stablecoinEscrow() public {
+        MockUSD usd = new MockUSD();
+        usd.mint(client, 1000e6);
+        uint128[] memory amts = new uint128[](1);
+        amts[0] = 250e6;
+        uint64[] memory due = new uint64[](1);
+        due[0] = uint64(block.timestamp + 7 days);
+        vm.startPrank(client);
+        usd.approve(address(sw), 250e6);
+        vm.expectRevert(Sealwork.BadInput.selector);
+        sw.createJob{ value: 1 }(address(usd), dev, arb, amts, due, 1 days, 0, "fUSD job");
+        uint256 id = sw.createJob(address(usd), dev, arb, amts, due, 1 days, 0, "fUSD job");
+        vm.stopPrank();
+        assertEq(usd.balanceOf(address(sw)), 250e6);
+        _deliver(id, 0);
+        vm.prank(client);
+        sw.accept(id, 0);
+        vm.prank(dev);
+        sw.claim(id, 0, K2);
+        assertEq(usd.balanceOf(dev), 250e6);
+        assertEq(usd.balanceOf(address(sw)), 0);
     }
 
     function test_strangersCannotAct() public {
