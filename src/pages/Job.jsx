@@ -310,6 +310,13 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
         <div className="mt-6 space-y-3">
           {role === 'freelancer' && st === 'Open' && <DropZone onFile={deliver} busy={busy} version={m.deliveries + 1} />}
           {preview && !['Open'].includes(st) && <SignedPreview p={preview} released={!!released} />}
+          {role === 'client' && st === 'Delivered' && left > 0 && !preview?.shots?.length && !preview?.data && preview?.kind !== 'text' && (
+            <div className="flex flex-col gap-3 rounded-xl border border-sky-400/25 bg-sky-400/[0.05] p-4 sm:flex-row sm:items-center">
+              <Eye className="h-5 w-5 shrink-0 text-sky-300" />
+              <p className="flex-1 text-sm text-zinc-300">This delivery has no visual sample, so you can’t vet it yet. Ask the freelancer to redeliver with a watermarked preview: you’ll see the pages before paying anything. It doesn’t cost you a dispute.</p>
+              <Button variant="secondary" disabled={!!busy} onClick={() => setAsk({ kind: 'changes', text: 'Please redeliver with a visual preview (include the watermarked sample) so I can review the work before accepting.' })} data-act="ask-preview"><Eye /> Ask for a visual preview</Button>
+            </div>
+          )}
           {preview && role === 'client' && st === 'Delivered' && <PreviewCheck preview={preview} criteria={job.brief || LS.get(`sw-brief-${job.id}`) || job.title} milestone={label || `Milestone ${i + 1}`} />}
           {st === 'Disputed' && ruleBy > 0 && (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-sm">
@@ -323,7 +330,7 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
               <Button onClick={() => run('Accepting…', async () => done('Accepted', await sendTx(W, 'accept', [job.id, BigInt(i)]), 'The freelancer can now claim, which unlocks the work for you.'))} disabled={!!busy}><Check /> Accept</Button>
               <Button variant="secondary" onClick={() => setAsk({ kind: 'changes', text: '' })} disabled={!!busy}><Undo2 /> Ask for changes</Button>
               <Button variant="destructive" onClick={() => setAsk({ kind: 'dispute', text: '' })} disabled={!!busy}><MessageSquareWarning /> Dispute</Button>
-              <Button variant="ghost" onClick={peek}><Lock /> Try to open it now</Button>
+              <Button variant="ghost" onClick={peek}><Lock /> Why is it locked?</Button>
             </>}
             {role === 'freelancer' && (st === 'Accepted' || st === 'Ruled' || (st === 'Delivered' && left <= 0)) && <Button variant="jade" size="lg" onClick={claim} disabled={!!busy}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Claim {st === 'Ruled' ? `${Number(m.freelancerBps) / 100}%` : money(job.token, m.amount)} and unlock the work</Button>}
             {role === 'freelancer' && st === 'Delivered' && left > 0 && <div className="text-sm text-muted-foreground">Waiting for the client. If they stay silent for {fmtLeft(left)}, you can claim.</div>}
