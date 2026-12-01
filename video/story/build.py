@@ -9,7 +9,14 @@ HERE = os.path.dirname(os.path.abspath(__file__)); V = os.path.dirname(HERE)
 B = f'{V}/build/story'; F = f'{B}/frames'
 os.makedirs(F, exist_ok=True)
 S = json.load(open(f'{HERE}/story.json'))
-D = json.load(open(f'{B}/durations.json'))
+# voice: your own take at video/voice/S_<id>.(wav|m4a|mp3|aiff) wins, else the Mac voice reads the line
+os.makedirs(f'{B}/voice', exist_ok=True); D = {}
+for sc in S['scenes']:
+    mine = next((f'{V}/voice/S_{sc["id"]}.{e}' for e in ('wav', 'm4a', 'mp3', 'aiff') if os.path.exists(f'{V}/voice/S_{sc["id"]}.{e}')), None)
+    src = mine or f'{B}/voice/{sc["id"]}.aiff'
+    if not mine: subprocess.run(['say', '-v', S['voice']['name'], '-r', str(S['voice']['rate']), '-o', src, sc.get('speak', sc['text'])], check=True)
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', src, '-af', 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse,loudnorm=I=-16:TP=-1.5:LRA=11', '-ar', '48000', '-ac', '2', f'{B}/voice/{sc["id"]}.wav'], check=True)
+    D[sc['id']] = float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f'{B}/voice/{sc["id"]}.wav']).decode())
 EXE = os.environ.get('CHROME')
 FPS = 30
 LEAD = 0.35

@@ -55,7 +55,7 @@ Same process: record `video/voice/P01.m4a` … `P10.m4a`, then run `<venv>/bin/p
 
 ## X video (animated story, ~77 s)
 
-Record `video/voice/S_<id>.m4a` for each line below (for example `S_meet.m4a`). Then rebuild the voice and the film: run the voice step in `video/story/build.py`'s header, or ask me to. Output: `video/out/sealwork-story.mp4`.
+Record `video/voice/S_<id>.m4a` for each line below (for example `S_meet.m4a`). Then run `<venv>/bin/python video/story/build.py`: it picks up your takes, re-times the animation to your pacing and re-renders. Output: `video/out/sealwork-story.mp4`.
 
 | ID | Scene | Line |
 |---|---|---|
