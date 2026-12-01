@@ -3,7 +3,10 @@
 //   { kind, name, evm, qor, signPq(text) -> 0x ML-DSA-87 signature, sealSecret() -> bytes, send({to,data,value}) -> receipt }
 import { createWalletClient, custom, toHex, hexToBytes } from 'viem';
 import { deriveUnifiedAccount, generateMnemonic } from '@qorechain/sdk';
-import { fromBech32, toBech32, fromHex } from '@cosmjs/encoding';
+import { bech32 } from '@scure/base';
+// qor1 <-> 20-byte address (bech32, 90-char limit; avoids @cosmjs/encoding's Infinity limit, which newer @scure/base rejects)
+const qorToHex = (addr) => '0x' + Array.from(bech32.fromWords(bech32.decode(addr, 90).words), (b) => b.toString(16).padStart(2, '0')).join('');
+const hexToQor = (hex) => bech32.encode('qor', bech32.toWords(Uint8Array.from(hex.slice(2).match(/../g).map((x) => parseInt(x, 16)))), 90);
 import { CHAIN_ID, qore, pub, evmSend, signPq, privBytes } from './net.js';
 import { SEAL_KEY_MESSAGE } from './core.js';
 
@@ -49,11 +52,11 @@ export async function connectQoreX(onStep = () => {}) {
   let key = null;
   try { key = await waitFor(q.native.getKey(CHAIN_ID), 6000, 'account'); } catch { /* fall back below */ }
   let qor = key?.bech32Address;
-  let twin = qor ? '0x' + Array.from(fromBech32(qor).data, (b) => b.toString(16).padStart(2, '0')).join('') : null;
+  let twin = qor ? qorToHex(qor) : null;
   const evm = (twin && accounts.find((a) => a.toLowerCase() === twin)) || accounts[0];
-  if (!qor) { qor = toBech32('qor', fromHex(evm.slice(2))); twin = evm.toLowerCase(); }
+  if (!qor) { qor = hexToQor(evm); twin = evm.toLowerCase(); }
   const mismatch = evm.toLowerCase() !== twin;
-  const evmQor = toBech32('qor', fromHex(evm.slice(2)));  // the native (qor1) form of the EVM account, to fund it
+  const evmQor = hexToQor(evm);  // the native (qor1) form of the EVM account, to fund it
   onStep('Switching QoreX to the QoreChain testnet…');
   try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ }
   const wc = createWalletClient({ chain: qore, transport: custom(evmProvider), account: evm });
