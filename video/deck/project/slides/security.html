@@ -1,0 +1,11 @@
+<section id="security" class="light footed">
+<p class="eyebrow">Security</p>
+<h2>We attacked it on the live network.</h2>
+<div class="row">
+<div class="card rise" style="--i:1"><p class="num">14</p><h3>Attacks refused</h3><p class="body">Forged and replayed rulings, wrong keys, strangers acting, early reclaims: each refused with the right revert.</p></div>
+<div class="card rise" style="--i:2"><p class="num">5</p><h3>Q-Day drills</h3><p class="body">With secp256k1 assumed broken: key swap, forged delivery, forged and replayed rulings, harvest. All refused.</p></div>
+<div class="card rise" style="--i:3"><p class="num">23</p><h3>Contract tests</h3><p class="body">Foundry suite on every push, plus crypto round trips and an app build in CI.</p></div>
+</div>
+<div class="footer"><span>Sealwork</span><span>8</span></div>
+<aside>We didn’t just test it locally, we attacked the deployed contract. Fourteen attacks in the end-to-end run were refused, each for the right reason. The Q-Day page assumes classical keys are broken and runs five more against the live contract: all refused. And 23 Foundry tests run in CI on every push.</aside>
+</section>

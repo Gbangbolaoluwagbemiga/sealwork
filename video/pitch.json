@@ -1,0 +1,15 @@
+{
+  "voice": { "name": "Daniel", "rate": 172 },
+  "lines": [
+    { "id": "P01", "slide": "cover", "text": "Sealwork is post-quantum escrow for digital work, built on QoreChain." },
+    { "id": "P02", "slide": "problem", "text": "Every freelance deal is a standoff. Whoever goes first takes the risk, and platforms fix it by holding your money and reading your files." },
+    { "id": "P03", "slide": "qday", "text": "Worse, anything on a public chain today can be harvested now, and decrypted once quantum computers arrive." },
+    { "id": "P04", "slide": "insight", "text": "So we made payment the key." },
+    { "id": "P05", "clip": ["L09"], "who": "Tunde · designer", "text": "The freelancer's browser seals the work with ML-KEM encryption. Half of the key is only committed on chain." },
+    { "id": "P06", "clip": ["L10"], "who": "Ada · client", "text": "The client judges a signed preview, with an AI check, but can't open the files without paying." },
+    { "id": "P07", "clip": ["L12", "L13"], "who": "Payment = unlock", "text": "The freelancer gets paid by revealing the second half, in the same transaction that unlocks the work." },
+    { "id": "P08", "clip": ["L07"], "who": "Marketplace", "text": "It's a full marketplace: a job board, applications signed with post-quantum keys, an arbiter registry, and deadlines, so funds never get stuck." },
+    { "id": "P09", "clip": ["L14"], "who": "Q-Day test", "text": "And we attacked it on the live network, assuming classical keys are broken. Every attack was refused." },
+    { "id": "P10", "slide": "close", "text": "Sealwork. Get paid the moment they unlock it. Try it live today." }
+  ]
+}

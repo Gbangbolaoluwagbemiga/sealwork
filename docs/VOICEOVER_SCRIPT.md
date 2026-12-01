@@ -34,3 +34,20 @@ Each scene stretches to fit your line, so you don't need to match the timings ex
 | L15 | Closing card | Sealwork. Fair, quantum-safe payment for digital work. Get paid the moment they unlock it. Thank you for watching. | 7.6s |
 
 Your name in L01 is pronounced *Oh-loo-wah-gbeh-mee-gah*. The Mac voice only approximates it.
+
+## Pitch video (60–90 s)
+
+Same process: record `video/voice/P01.m4a` … `P10.m4a`, then run `<venv>/bin/python video/pitch.py` (with `DECK=` pointing at the deck folder). Output: `video/out/sealwork-pitch.mp4`.
+
+| ID | On screen | Line |
+|---|---|---|
+| P01 | Slide: cover | Sealwork is post-quantum escrow for digital work, built on QoreChain. |
+| P02 | Slide: problem | Every freelance deal is a standoff. Whoever goes first takes the risk, and platforms fix it by holding your money and reading your files. |
+| P03 | Slide: qday | Worse, anything on a public chain today can be harvested now, and decrypted once quantum computers arrive. |
+| P04 | Slide: insight | So we made payment the key. |
+| P05 | Phone: Tunde · designer | The freelancer's browser seals the work with ML-KEM encryption. Half of the key is only committed on chain. |
+| P06 | Phone: Ada · client | The client judges a signed preview, with an AI check, but can't open the files without paying. |
+| P07 | Phone: Payment = unlock | The freelancer gets paid by revealing the second half, in the same transaction that unlocks the work. |
+| P08 | Phone: Marketplace | It's a full marketplace: a job board, applications signed with post-quantum keys, an arbiter registry, and deadlines, so funds never get stuck. |
+| P09 | Phone: Q-Day test | And we attacked it on the live network, assuming classical keys are broken. Every attack was refused. |
+| P10 | Slide: close | Sealwork. Get paid the moment they unlock it. Try it live today. |
