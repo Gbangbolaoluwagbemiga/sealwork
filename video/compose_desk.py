@@ -1,7 +1,7 @@
 # Desktop edition: the landing page full screen, then Ada's and Tunde's browser windows, captions under the window.
 #   python3 video/voice.py          (re-run after dropping your own recordings into video/voice/<ID>.wav)
 #   <venv>/bin/python video/compose.py
-# Output: video/out/sealwork-demo.mp4 (1920x1080, 30 fps, exported at 1.1x speed)
+# Output: video/out/sealwork-demo.mp4 (1920x1080, 30 fps, exported at 1.15x speed)
 import json, os, subprocess, html
 from playwright.sync_api import sync_playwright
 
@@ -25,8 +25,14 @@ def sync_map(rec, video):
         if on and not prev: hits.append(i / fps)
         prev = on
     pulses = rec['pulses']
-    if len(hits) != len(pulses): raise SystemExit(f'{video}: found {len(hits)} sync pulses, expected {len(pulses)}')
-    pairs = list(zip(pulses, hits))
+    # pair each recorded pulse with the detected one nearest to where it should be; a pulse the screencast
+    # dropped (an idle background window may skip that frame) is simply left out
+    pairs, off, used = [], (hits[0] - pulses[0]) if hits else 0, set()
+    for a in pulses:
+        cand = [(abs(h - (a + off)), k, h) for k, h in enumerate(hits) if k not in used and abs(h - (a + off)) < 6]
+        if not cand: print(f'{os.path.basename(video)}: pulse at {a:.1f}s not found, skipped'); continue
+        _, k, h = min(cand); used.add(k); pairs.append((a, h)); off = h - a
+    if len(pairs) < 2 or len(pairs) < len(pulses) - 1: raise SystemExit(f'{video}: found {len(hits)} sync pulses, expected {len(pulses)}')
     def f(t):
         for (a0, v0), (a1, v1) in zip(pairs, pairs[1:]):
             if t <= a1: return v0 + (t - a0) * (v1 - v0) / (a1 - a0)
@@ -36,7 +42,7 @@ def sync_map(rec, video):
     for k, sc in rec['scenes'].items():
         if 'end' not in sc: continue  # a scene the take didn't finish (re-recorded separately)
         out[k] = {'start': f(sc['start']), 'end': f(sc['end']), 'cuts': [(f(a), f(b)) for a, b in sc['cuts']]}
-    print(f'{os.path.basename(video)}: {len(hits)} sync pulses, drift {hits[-1] - pulses[-1]:+.1f}s by the end')
+    print(f'{os.path.basename(video)}: {len(pairs)}/{len(pulses)} sync pulses, drift {pairs[-1][1] - pairs[-1][0]:+.1f}s by the end')
     return out
 
 REC = {}; SRC = {}
@@ -44,7 +50,7 @@ for name in ('landing', 'ada', 'tunde'):
     m = sync_map(json.load(open(f'{R}/{name}.json')), f'{R}/{name}.webm'); REC.update(m); SRC.update({k: f'{R}/{name}.webm' for k in m})
 WIN = {l['id']: l.get('win') for l in SCRIPT['lines']}
 EXE = os.environ.get('CHROME')
-SPEED = 1.1
+SPEED = 1.15
 LEAD = 0.25
 WX, WY, WW, WH, TB = 200, 24, 1520, 855, 46   # window content 1520x855 (1440x810 scaled), title bar 46 px
 
@@ -136,7 +142,7 @@ last = SCRIPT['lines'][-1]['id']
 T = DUR[last] + LEAD + 1.6
 ff('-loop', '1', '-i', f'{C}/closing.png', '-i', f'{B}/voice/{last}.wav', '-filter_complex', f'[0:v]fps=30,fade=t=in:st=0:d=0.6,fade=t=out:st={T - 0.8:.3f}:d=0.8,format=yuv420p[out];[1:a]adelay={int(LEAD * 1000)}|{int(LEAD * 1000)},apad,atrim=duration={T:.3f}[au]', '-map', '[out]', '-map', '[au]', '-t', f'{T:.3f}', '-r', '30', '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', f'{S}/{last}.mp4')
 
-# ---------------------------------------------------------------- join, then 1.1x
+# ---------------------------------------------------------------- join, then 1.15x
 order = [l['id'] for l in SCRIPT['lines']]
 open(f'{S}/list.txt', 'w').write(''.join(f"file '{S}/{k}.mp4'\n" for k in order))
 ff('-f', 'concat', '-safe', '0', '-i', f'{S}/list.txt', '-c', 'copy', f'{B}/dfull.mp4')

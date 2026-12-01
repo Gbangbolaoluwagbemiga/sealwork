@@ -97,6 +97,12 @@
       "text": "And Ada's files open. Her browser joins the two key halves, checks the file matches the preview Tunde signed, same name, same size, and she downloads the real work."
     },
     {
+      "id": "L14b",
+      "who": "Ada · client",
+      "win": "ada",
+      "text": "Then Ada rates Tunde. Her rating is signed with her post-quantum key, and only the client of a paid escrow can leave one. So reputations can't be faked, or forged after Q-Day."
+    },
+    {
       "id": "L15",
       "who": "Q-Day test",
       "win": "ada",

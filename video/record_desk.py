@@ -185,7 +185,15 @@ with sync_playwright() as pw:
         A.point('[role=dialog] img', scroll=False); time.sleep(2.0)
         A.click('[role=dialog] a[download]', scroll=False); time.sleep(2.0)
 
-        D.scene('L15', A); A.p.keyboard.press('Escape'); time.sleep(0.6)
+        D.scene('L14b', A); A.p.keyboard.press('Escape'); time.sleep(0.8)
+        A.reveal('[data-star="5"]'); time.sleep(1.0)
+        A.click('[data-star="5"]', scroll=False); time.sleep(0.5)
+        A.type('textarea[maxlength="280"]', 'Lovely brand kit, delivered early. Would hire again.', 40)
+        A.mark(); A.click('[data-act=rate]', scroll=False); A.approve(1.6)
+        A.cut_wait(lambda: A.p.locator('text=verified in your browser').count() > 0, 90); time.sleep(0.6)
+        A.reveal('text=verified in your browser'); time.sleep(2.0)
+
+        D.scene('L15', A); time.sleep(0.4)
         A.click('header a:has-text("Q-Day test")', scroll=False); A.p.wait_for_selector('[data-act=qday-run]'); time.sleep(1.2)
         A.click('[data-act=qday-run]'); A.cut_wait(lambda: A.p.locator('text=Refused').count() >= 2, 90, head=1.2, tail=0.4); A.scroll(320, 1.4)
         A.cut_wait(lambda: A.p.locator('text=Refused').count() >= 5, 90, head=0.6, tail=0.6); A.scroll(380, 1.4); A.scroll(380, 1.4)
