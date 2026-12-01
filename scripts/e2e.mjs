@@ -56,6 +56,11 @@ for (const a of [client, dev, arb]) {
   const rc = await call(a, 'bindSealKey', [r, sig]);
   say(`${a.name} bound its ML-KEM-1024 key, ML-DSA-87 signature verified on chain ${tx(rc.transactionHash)} (gas ${rc.gasUsed})`);
 }
+// ...and publishes the same ML-KEM-1024 key in QoreChain's official KEM registry, so any app can seal to it
+for (const a of [client, dev, arb]) {
+  const r = await Q.registerKem(a, keysOf[a.name].mlkemPublicKey);
+  say(`${a.name} ML-KEM-1024 key in the QoreChain KEM registry: ${r === 'already' ? 'already registered' : tx(r)}`);
+}
 const rcp = (n) => C.recipientFromBytes(C.recipientBytes(keysOf[n]));
 
 // 4. client funds a two-milestone job

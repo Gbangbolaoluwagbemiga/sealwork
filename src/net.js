@@ -2,7 +2,7 @@
 // Used by the deploy script and the end-to-end demo. Secrets come from .env and never leave this machine.
 import { StargateClient } from '@cosmjs/stargate';
 import {
-  deriveUnifiedAccount, EthNativeSigner, buildRegisterPqcKeyMsg, signProofOfPossession, openEvmWindowMsg, fetchEvmWindow,
+  deriveUnifiedAccount, EthNativeSigner, msg as qmsg, fetchKemKey, buildRegisterPqcKeyMsg, signProofOfPossession, openEvmWindowMsg, fetchEvmWindow,
 } from '@qorechain/sdk';
 import { mldsa87 } from '@qorechain/pqc';
 import { createPublicClient, createWalletClient, http, defineChain, concat, toBytes, toHex } from 'viem';
@@ -85,4 +85,25 @@ export async function evmSend(acct, tx) {
 /** What QoreX's signArbitrary signs with ML-DSA-87: "qorechain-msg-v1|<chain>|" + text */
 export function signPq(acct, text) {
   return toHex(mldsa87.sign(acct.pqc.secretKey, concat([toBytes(`qorechain-msg-v1|${CHAIN_ID}|`), toBytes(text)])));
+}
+
+/** Publish an ML-KEM-1024 public key in QoreChain's KEM registry (hybrid-signed MsgRegisterKEMKey). */
+export async function registerKem(acct, mlkemPublicKey) {
+  const cur = await kemKeyOf(acct.cosmos);
+  if (cur?.registered && cur.publicKey && toHex(cur.publicKey) === toHex(mlkemPublicKey)) return 'already';
+  return native(acct, [qmsg.pqc.registerKemKey({ sender: acct.cosmos, algorithmId: 2, publicKey: mlkemPublicKey })], { gas: 400000 });
+}
+
+/** The ML-KEM-1024 key QoreChain's registry holds for an address (qor1 or 0x), or null. */
+export async function kemKeyOf(address) {
+  try {
+    const r = await fetch(`${REST}/qorechain/pqc/v1/kem/${address}`);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const k = j.kem_key ?? j.kemKey ?? j.key ?? j;
+    const pk = k.public_key ?? k.publicKey;
+    if (!pk) return { registered: false };
+    const bytes = typeof pk === 'string' ? (pk.startsWith('0x') ? Uint8Array.from(pk.slice(2).match(/../g).map((x) => parseInt(x, 16))) : Uint8Array.from(atob(pk), (c) => c.charCodeAt(0))) : new Uint8Array(pk);
+    return { registered: true, publicKey: bytes, height: k.registered_height ?? k.registeredHeight, raw: j };
+  } catch { return null; }
 }

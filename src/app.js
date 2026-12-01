@@ -2,7 +2,7 @@ import { encodeFunctionData, decodeEventLog, parseEther, formatEther, keccak256,
 import ART from '../contracts/out/Sealwork.sol/Sealwork.json';
 import DEP from '../deployments/testnet.json';
 import * as C from './core.js';
-import { pub } from './net.js';
+import { pub, kemKeyOf } from './net.js';
 import { hasQoreX, connectQoreX, connectPersona, PERSONAS } from './wallet.js';
 
 const abi = ART.abi;
@@ -120,19 +120,50 @@ async function connect(btn, fn) {
 }
 
 function renderNav() {
+  const personaSwitch = W?.kind === 'demo'
+    ? `<div class="seg">${Object.entries(PERSONAS).map(([r, p]) => `<button class="${W.role === r ? 'on' : ''}" data-switch="${r}" title="${h(p.label)}">${h(p.label.split(',')[0])}</button>`).join('')}</div>`
+    : '';
   $('#who').innerHTML = W
-    ? `<span class="chip ${W.kind}">${W.kind === 'demo' ? 'demo · ' : ''}${h(W.name)}</span><code title="${W.qor}">${short(W.evm)}</code><button class="btn ghost sm" id="out">Switch</button>`
+    ? `${personaSwitch}<span class="chip ${W.kind}">${W.kind === 'demo' ? 'demo' : 'QoreX'}</span><code title="${W.qor}">${short(W.evm)}</code><button class="btn ghost sm" id="out">${W.kind === 'demo' ? 'Exit' : 'Disconnect'}</button>`
     : '';
   $('#out')?.addEventListener('click', () => { W = null; KEYS = null; renderNav(); location.hash = '#/'; route(); });
+  document.querySelectorAll('[data-switch]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.switch === W.role) return;
+    b.disabled = true;
+    W = await connectPersona(b.dataset.switch);
+    KEYS = null;
+    renderNav();
+    route();
+    toast(`You are now ${h(W.name)}.`);
+  }));
+}
+
+/** an in-page dialog instead of window.prompt */
+function ask(title, placeholder, cta = 'Send') {
+  return new Promise((resolve) => {
+    const d = document.createElement('div');
+    d.className = 'modal';
+    d.innerHTML = `<div class="sheet"><h3>${h(title)}</h3><textarea rows="3" placeholder="${h(placeholder)}"></textarea><div class="acts"><button class="btn ghost" data-x>Cancel</button><button class="btn primary" data-ok>${h(cta)}</button></div></div>`;
+    document.body.append(d);
+    const ta = d.querySelector('textarea');
+    ta.focus();
+    const done = (v) => { d.remove(); resolve(v); };
+    d.querySelector('[data-x]').onclick = () => done(null);
+    d.addEventListener('click', (e) => { if (e.target === d) done(null); });
+    d.querySelector('[data-ok]').onclick = () => done(ta.value.trim() || null);
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') done(null); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) done(ta.value.trim() || null); });
+  });
 }
 
 async function identityCard() {
-  const [ready, st] = await Promise.all([read('pqReady', [W.evm]).catch(() => false), loadKeys().catch((e) => ({ error: e.message }))]);
+  const [ready, st, reg] = await Promise.all([read('pqReady', [W.evm]).catch(() => false), loadKeys().catch((e) => ({ error: e.message })), kemKeyOf(W.qor)]);
   const boundOk = st.ok;
+  const inRegistry = !!(reg?.registered && KEYS && C.toHex(reg.publicKey) === C.toHex(KEYS.mlkemPublicKey));
   return `<div class="card id">
     <div><div class="lbl">Post-quantum signing key</div><div class="${ready ? 'good' : 'bad'}">${ready ? 'ML-DSA-87 registered, possession proven' : 'Not registered yet'}</div>
       ${ready ? '' : '<p class="hint">QoreX registers it with your first transfer. Send yourself a little test QOR, then come back.</p>'}</div>
     <div><div class="lbl">Encryption key</div><div class="${boundOk ? 'good' : 'bad'}">${boundOk ? 'ML-KEM-1024 key bound to this address' : st.error ? h(st.error) : 'Not bound yet'}</div>
+      ${boundOk ? `<p class="hint">${inRegistry ? '✓ Same key published in the QoreChain KEM registry' : reg?.registered ? 'Your wallet publishes a different key in the QoreChain KEM registry. Sealwork uses the key bound here, which your wallet signed with ML-DSA-87.' : 'Bound by an ML-DSA-87 signature checked on chain.'}</p>` : ''}
       ${!boundOk && ready && !st.error ? '<button class="btn primary sm" id="bind">Bind my encryption key</button><p class="hint">Your wallet signs one message to derive the keys, then signs the binding with ML-DSA-87.</p>' : ''}</div>
   </div>`;
 }
@@ -236,7 +267,8 @@ function milestoneCard(id, i, m, evs, { role, review, now }) {
   if (released && (role === 'client' || role === 'freelancer')) acts.push(`<button class="btn primary" data-act="open" data-m="${i}">Open the delivered work</button>`);
   if (st === 'Delivered' && role === 'client' && last) acts.push(`<button class="btn ghost" data-act="peek" data-m="${i}">Try to open it now</button>`);
   return `<div class="card ms st-${st.toLowerCase()}">
-    <div class="row-head"><h3>Milestone ${i + 1} · ${formatEther(m.amount)} QOR</h3><span class="state">${st}${st === 'Delivered' ? (left > 0 ? ` · review ${fmtLeft(left)} left` : ' · review over') : ''}</span></div>
+    <div class="row-head"><h3>Milestone ${i + 1} · ${formatEther(m.amount)} QOR</h3><span class="state">${st}${st === 'Delivered' ? (left > 0 ? ` · review <span data-deadline="${reviewEnds}">${fmtLeft(left)}</span> left` : ' · review over') : ''}</span></div>
+    ${stepper(st)}
     ${last ? proof(last, m) : `<p class="hint">Due ${new Date(Number(m.dueBy) * 1000).toLocaleString()}</p>`}
     <div class="acts">${acts.join('')}</div>
     <div class="out" id="out-${i}"></div>
@@ -244,6 +276,20 @@ function milestoneCard(id, i, m, evs, { role, review, now }) {
   </div>`;
 }
 
+function stepper(st) {
+  const disputed = ['Disputed', 'Ruled'].includes(st) || (st === 'Refunded');
+  const steps = ['Funded', 'Delivered, sealed', disputed ? 'Arbiter' : 'Accepted', st === 'Refunded' ? 'Refunded' : 'Paid & unlocked'];
+  const at = { Open: 0, Delivered: 1, Accepted: 2, Disputed: 2, Ruled: 2, Paid: 4, Refunded: 4 }[st] ?? 0;
+  return `<ol class="stepper">${steps.map((t, k) => `<li class="${k < at ? 'done' : k === at ? 'now' : ''}${disputed && k === 2 ? ' warn' : ''}"><span></span>${t}</li>`).join('')}</ol>`;
+}
+setInterval(() => {
+  const now = Math.floor(Date.now() / 1000);
+  document.querySelectorAll('[data-deadline]').forEach((el) => {
+    const left = +el.dataset.deadline - now;
+    el.textContent = fmtLeft(Math.max(0, left));
+    if (left <= 0 && !el.dataset.fired) { el.dataset.fired = '1'; setTimeout(route, 1500); }
+  });
+}, 1000);
 const fmtLeft = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.max(0, Math.floor(s / 60))}m ${s % 60}s`);
 function label(e) {
   const a = e.args;
@@ -309,8 +355,8 @@ function wire(id, ms, evs, { role }) {
     b.addEventListener('click', () => busy(b, 'Working…', async () => {
       switch (b.dataset.act) {
         case 'accept': { const rc = await send('accept', [id, BigInt(m)]); toast(`Accepted. The freelancer can now claim, which unlocks the work for you. ${txLink(rc.transactionHash)}`, 'ok'); break; }
-        case 'changes': { const note = prompt('What should change?'); if (!note) return; const rc = await send('requestChanges', [id, BigInt(m), note]); toast(`Changes requested. ${txLink(rc.transactionHash)}`, 'ok'); break; }
-        case 'dispute': { const reason = prompt('Why are you disputing this delivery?'); if (!reason) return; const rc = await send('dispute', [id, BigInt(m), reason]); toast(`Disputed. The arbiter will rule. ${txLink(rc.transactionHash)}`, 'ok'); break; }
+        case 'changes': { const note = await ask('What should change?', 'Be specific: the freelancer redelivers against this note.', 'Ask for changes'); if (!note) return; const rc = await send('requestChanges', [id, BigInt(m), note]); toast(`Changes requested. ${txLink(rc.transactionHash)}`, 'ok'); break; }
+        case 'dispute': { const reason = await ask('Why are you disputing this delivery?', 'The arbiter reads this, opens the work and rules.', 'Open dispute'); if (!reason) return; const rc = await send('dispute', [id, BigInt(m), reason]); toast(`Disputed. The arbiter will rule. ${txLink(rc.transactionHash)}`, 'ok'); break; }
         case 'claim': {
           need();
           const k2 = C.openOwnK2(lastDelivery(m).args.envelope, KEYS);

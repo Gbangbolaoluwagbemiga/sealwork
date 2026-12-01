@@ -73,3 +73,18 @@ input:focus, textarea:focus, select:focus { outline: 2px solid #4a3c17; border-c
 .toast { background: #1b2029; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
 .toast.ok { border-color: #1f4a37; } .toast.error { border-color: #5a2a2a; color: #ffc9c9; }
 @media (max-width: 560px) { header { flex-wrap: wrap; } .net { display: none; } }
+
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { background: transparent; color: var(--muted); border: 0; padding: 6px 11px; font: 600 13px Inter, sans-serif; cursor: pointer; }
+.seg button.on { background: #2b2412; color: var(--accent2); } .seg button:hover:not(.on) { color: var(--text); }
+.modal { position: fixed; inset: 0; background: rgba(5,6,9,.7); display: grid; place-items: center; z-index: 30; padding: 16px; backdrop-filter: blur(4px); }
+.sheet { width: min(520px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.sheet .acts { justify-content: flex-end; }
+.stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; list-style: none; padding: 0; margin: 14px 0 6px; counter-reset: s; }
+.stepper li { position: relative; font-size: 12.5px; color: var(--muted); padding-top: 14px; }
+.stepper li span { position: absolute; top: 0; left: 0; right: 0; height: 4px; border-radius: 4px; background: var(--line); }
+.stepper li.done { color: #cfd6e2; } .stepper li.done span { background: var(--good); }
+.stepper li.now { color: var(--accent2); font-weight: 600; } .stepper li.now span { background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%); background-size: 200% 100%; animation: fill 1.6s ease-in-out infinite alternate; }
+.stepper li.warn.now span { background: linear-gradient(90deg, #c9a0ff 50%, var(--line) 50%); background-size: 200% 100%; } .stepper li.warn.done span { background: #c9a0ff; }
+@keyframes fill { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (max-width: 560px) { .stepper li { font-size: 11px; } #who code { display: none; } }
