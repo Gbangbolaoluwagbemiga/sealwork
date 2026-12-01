@@ -82,7 +82,7 @@ function OpenBanner({ job, role, me, W, reload }) {
   const [list, setList] = useState(null);
   const [pitch, setPitch] = useState('');
   const loadList = useCallback(() => applicants(job.id).then(setList).catch(() => setList([])), [job.id]);
-  useEffect(() => { loadList(); }, [loadList]);
+  useEffect(() => { loadList(); }, [loadList, job]); // Refresh reloads the job, so reload the applicants with it
   const mine = (list || []).find((a) => a.address.toLowerCase() === W.evm.toLowerCase());
   const act = async (label, fn) => { setBusy(label); try { await fn(); await loadList(); await reload(); } catch (e) { toast.error('That didn’t go through', { description: e.shortMessage || e.message }); } finally { setBusy(''); } };
   const done = (t, rc, d) => toast.success(t, { description: d, action: { label: 'View tx', onClick: () => window.open(txUrl(rc.transactionHash)) } });
