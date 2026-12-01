@@ -15,7 +15,7 @@ import { go } from '@/lib/router.js';
 import { askAI } from '@/lib/ai.js';
 
 export default function NewJob() {
-  const { W } = useWallet();
+  const { W, restoring } = useWallet();
   const demo = W?.kind === 'demo';
   const [title, setTitle] = useState(demo ? 'Brand kit for Kneaded & Co.' : '');
   const [brief, setBrief] = useState(demo ? 'Logo in SVG and PNG, a one-page palette PDF, and three colourways. Done means: files open, colours match the palette.' : '');
@@ -49,7 +49,7 @@ export default function NewJob() {
     } catch (e) { setAi({ busy: false, tips: [] }); toast.error('Autopilot is unavailable', { description: e.message }); }
   };
 
-  useEffect(() => { if (!W) go('/app'); }, [W]);
+  useEffect(() => { if (!W && !restoring) go('/app'); }, [W, restoring]);
   useEffect(() => { if (W) pub.readContract({ address: FUSD, abi: ERC20_ABI, functionName: 'balanceOf', args: [W.evm] }).then((b) => { setUsdBal(b); if (b >= 1_000000n) setCur('usd'); }).catch(() => {}); }, [W]);
 
   const unit = cur === 'usd' ? 'fUSD' : 'QOR';

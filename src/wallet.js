@@ -37,17 +37,19 @@ function waitFor(promise, ms, what) {
   return Promise.race([promise, new Promise((_, bad) => setTimeout(() => bad(new Error(`QoreX didn’t answer the ${what} request. ${WAIT_HELP}`)), ms))]);
 }
 
-export async function connectQoreX(onStep = () => {}) {
+export async function connectQoreX(onStep = () => {}, { silent = false } = {}) {
   const q = window.qorex;
   if (!q?.native) throw new Error('QoreX is not available. Unlock it, switch it to Testnet, and reload the page.');
   const evmProvider = q.evm || window.__qorexEvm;
   if (!evmProvider) throw new Error('QoreX did not expose its EVM provider.');
   onStep('Approve Sealwork in QoreX…');
+  // silent reconnect after a reload: only proceed if QoreX already authorised this site (eth_accounts never prompts)
+  if (silent) { const pre = await waitFor(evmProvider.request({ method: 'eth_accounts' }), 5000, 'account').catch(() => []); if (!pre?.length) throw new Error('not authorised'); }
   // enable() can stay silent once the site is already allowed (or on a coin-60 account); it only unlocks the
   // native lane, which signing asks for again anyway, so don't hold the connection hostage to it
   await waitFor(q.native.enable(CHAIN_ID), 8000, 'connection').catch(() => {});
   onStep('Approve your EVM address in QoreX…');
-  const accounts = await waitFor(evmProvider.request({ method: 'eth_requestAccounts' }), 90000, 'EVM account');
+  const accounts = await waitFor(evmProvider.request({ method: silent ? 'eth_accounts' : 'eth_requestAccounts' }), silent ? 5000 : 90000, 'EVM account');
   // getKey can stall when QoreX's active account is an Ethereum (coin 60) one. It is optional: such an account's
   // qor1 address is its EVM address in bech32 (the same 20 bytes), so fall back to that after a few seconds.
   onStep('Reading your QoreX account…');

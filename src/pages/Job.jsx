@@ -24,7 +24,7 @@ const fmtLeft = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s %
 const useNow = () => { const [n, setN] = useState(() => Math.floor(Date.now() / 1000)); useEffect(() => { const t = setInterval(() => setN(Math.floor(Date.now() / 1000)), 1000); return () => clearInterval(t); }, []); return n; };
 
 export default function JobPage({ id }) {
-  const { W, id: me, refreshIdentity } = useWallet();
+  const { W, id: me, refreshIdentity, restoring } = useWallet();
   const [job, setJob] = useState(null);
   const [err, setErr] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -38,7 +38,7 @@ export default function JobPage({ id }) {
   }, [id]);
   // live updates: re-read the job every 12 s while the tab is visible
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('[data-wallet-sheet]')) load(true); }, 12000); return () => clearInterval(t); }, [load]);
-  useEffect(() => { if (!W) { go('/app'); return; } load(); }, [W, load]);
+  useEffect(() => { if (!W) { if (!restoring) go('/app'); return; } load(); }, [W, load, restoring]);
   useEffect(() => { if (W && !me) refreshIdentity(W); }, [W, me, refreshIdentity]);
   if (!W) return null;
   if (err && !job) return <div className="container py-20 text-center"><p className="text-red-300">{err}</p><Button className="mt-6" variant="secondary" onClick={() => { setErr(null); load(); }}><RefreshCw /> Try again</Button></div>;

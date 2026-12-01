@@ -19,7 +19,8 @@ const PERSONA_CARDS = [
 ];
 
 export default function AppHome() {
-  const { W } = useWallet();
+  const { W, restoring } = useWallet();
+  if (!W && restoring) return <div className="container grid place-items-center py-40 text-sm text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" /><div className="mt-3">Reconnecting your wallet…</div></div>;
   return W ? <Dashboard /> : <Connect />;
 }
 

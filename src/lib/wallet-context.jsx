@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { detectQoreX } from './lite.js';
 import { WalletSheet, TxStatus } from '@/components/WalletSheet.jsx';
@@ -14,6 +14,7 @@ export function WalletProvider({ children }) {
   const [qorex, setQorex] = useState(false);
   const [connecting, setConnecting] = useState(null);
   const [step, setStep] = useState('');
+  const [restoring, setRestoring] = useState(() => { try { return !!localStorage.getItem('sw-last-wallet'); } catch { return false; } });
   const [req, setReq] = useState(null);
   useEffect(() => { import('../wallet.js').then((w) => w.setConfirmer((r) => new Promise((res) => {
     let autoOk = false; try { autoOk = sessionStorage.getItem('sw-autosign') === '1'; } catch { /* private mode */ }
@@ -40,25 +41,44 @@ export function WalletProvider({ children }) {
     try { const [, chain] = await heavy(); setId(await chain.identity(w, opts)); } catch (e) { setId({ error: e.message }); }
   }, [W]);
 
-  const connect = useCallback(async (kind) => {
+  const LAST = 'sw-last-wallet';
+  const remember = (k) => { try { k ? localStorage.setItem(LAST, k) : localStorage.removeItem(LAST); } catch { /* private mode */ } };
+  const connect = useCallback(async (kind, { silent = false } = {}) => {
     setConnecting(kind);
     try {
       setStep('Loading the post-quantum toolkit…');
       const [wallet] = await heavy();
-      const w = kind === 'qorex' ? await wallet.connectQoreX(setStep) : kind === 'guest' ? await wallet.connectGuest() : await wallet.connectPersona(kind);
+      const w = kind === 'qorex' ? await wallet.connectQoreX(setStep, { silent }) : kind === 'guest' ? await wallet.connectGuest() : await wallet.connectPersona(kind);
       setW(w);
       setId(null);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (!silent) window.scrollTo({ top: 0, behavior: 'instant' });
       refreshIdentity(w); // keys load in the background; the identity panel shows its own progress
+      remember(kind);
+      if (silent) return w;
       toast.success(w.kind === 'demo' ? `You are now ${w.name}` : w.kind === 'guest' ? 'Signed in as your guest account' : 'QoreX connected', { description: w.kind === 'demo' ? 'Shared testnet persona. Switch any time from the top bar.' : w.qor });
       return w;
     } catch (e) {
+      if (silent) { remember(null); return null; }
       toast.error('Could not connect', { description: e.message });
       throw e;
     } finally { setConnecting(null); setStep(''); }
   }, [refreshIdentity]);
 
-  const disconnect = useCallback(() => { setW(null); setId(null); }, []);
+  const disconnect = useCallback(() => { remember(null); setW(null); setId(null); }, []);
 
-  return <Ctx.Provider value={{ W, id, qorex, connecting, step, connect, disconnect, refreshIdentity, redetect }}>{children}<WalletSheet req={req} onDone={(ok) => { req?.res(ok); setReq(null); }} /><TxStatus /></Ctx.Provider>;
+  // reconnect after a reload the way the person last connected (QoreX only if it already authorised this site)
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current) return; tried.current = true;
+    let last = null; try { last = localStorage.getItem(LAST); } catch { /* private mode */ }
+    if (!last) { setRestoring(false); return; }
+    (async () => {
+      try {
+        if (last === 'qorex' && !(await detectQoreX(5000))) return;
+        await connect(last, { silent: true });
+      } finally { setRestoring(false); }
+    })();
+  }, [connect]);
+
+  return <Ctx.Provider value={{ W, id, qorex, connecting, step, restoring, connect, disconnect, refreshIdentity, redetect }}>{children}<WalletSheet req={req} onDone={(ok) => { req?.res(ok); setReq(null); }} /><TxStatus /></Ctx.Provider>;
 }
