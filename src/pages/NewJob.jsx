@@ -106,7 +106,7 @@ export default function NewJob() {
             <div className="flex items-center gap-2 text-sm font-semibold"><Wand2 className="h-4 w-4 text-violet-300" /> Brief Autopilot <span className="rounded-full border border-violet-400/30 px-2 py-0.5 text-[10px] font-medium text-violet-200">AI · optional</span></div>
             <p className="mt-1 text-xs text-muted-foreground">Describe what you need in plain words. It drafts the title, acceptance criteria and milestones. You edit everything before posting, and the AI never touches funds or sealed files.</p>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <Input value={ask} onChange={(e) => setAsk(e.target.value)} maxLength={600} placeholder="e.g. Logo and Instagram templates for my bakery in Lagos" className="flex-1" />
+              <Input value={ask} onChange={(e) => setAsk(e.target.value)} maxLength={600} placeholder="e.g. Logo and Instagram templates for my bakery in Lagos" className="sm:flex-1" />
               <div className="relative sm:w-32"><Input type="number" min="0" step="0.1" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Budget" className="pr-12" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{unit}</span></div>
               <Button variant="secondary" onClick={autopilot} disabled={ai.busy || ask.trim().length < 8} data-act="autopilot">{ai.busy ? <Loader2 className="animate-spin" /> : <Sparkles />} Draft it</Button>
             </div>

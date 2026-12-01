@@ -39,6 +39,7 @@ export function WalletProvider({ children }) {
       const w = kind === 'qorex' ? await wallet.connectQoreX() : kind === 'guest' ? await wallet.connectGuest() : await wallet.connectPersona(kind);
       setW(w);
       setId(null);
+      window.scrollTo({ top: 0, behavior: 'instant' });
       await refreshIdentity(w);
       toast.success(w.kind === 'demo' ? `You are now ${w.name}` : w.kind === 'guest' ? 'Signed in as your guest account' : 'QoreX connected', { description: w.kind === 'demo' ? 'Shared testnet persona. Switch any time from the top bar.' : w.qor });
       return w;
