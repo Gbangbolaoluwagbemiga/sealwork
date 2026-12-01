@@ -27,7 +27,7 @@ const STEPS = [
   { key: 'bind', icon: ShieldCheck, title: 'Bind your encryption key', what: 'Your ML-KEM-1024 key is derived in the browser and bound to your address by an ML-DSA-87 signature the contract verifies. This also opens an EVM window scoped to Sealwork.' },
   { key: 'post', icon: PenLine, title: 'Post a tiny job', what: 'You escrow 0.05 QOR for one milestone and hire Tunde, the demo designer, with Ngozi from the arbiter registry.' },
   { key: 'deliver', icon: FileLock2, title: 'Tunde delivers, sealed', what: 'Tunde’s browser seals a file to your ML-KEM key and signs the receipt with ML-DSA-87. You can see it, but not open it yet.' },
-  { key: 'accept', icon: Check, title: 'You accept', what: 'Your acceptance is an EVM transaction from your guest account.' },
+  { key: 'accept', icon: Check, title: 'Review it, then decide', what: 'You can’t open the file yet, and Tunde can’t be paid yet. Judge his signed preview (or ask the AI to check it against the brief), then accept, or ask for changes and he redelivers. In the full app you can also dispute, and the arbiter rules.' },
   { key: 'claim', icon: Send, title: 'Tunde gets paid, the key goes public', what: 'Tunde claims by revealing the second key half. Payment and unlock happen in one transaction.' },
   { key: 'open', icon: Unlock, title: 'Open your file', what: 'Your browser combines K1 (from your ML-KEM key) with K2 (from the payment transaction) and decrypts the delivery.' },
 ];
@@ -40,6 +40,9 @@ export default function Try() {
   const [busy, setBusy] = useState('');
   const [log, setLog] = useState(() => load().log || []);
   const [file, setFile] = useState(null);
+  const [pv, setPv] = useState(null);
+  const [note, setNote] = useState('');
+  const [aiNote, setAiNote] = useState(null);
   const ctx = useRef({});
   const done = st.done || {};
   const set = (patch) => setSt((s) => { const n = { ...s, ...patch }; save({ ...n, log }); return n; });
@@ -56,6 +59,8 @@ export default function Try() {
 
   // restore an existing guest
   useEffect(() => { (async () => { const { wallet } = await mods(); if (wallet.hasGuest()) setAcct(await wallet.guestAccount()); })(); }, [mods]);
+  // load the signed preview for the review step
+  useEffect(() => { (async () => { if (!st.jobId || !done.deliver || done.accept || pv) return; const { chain, C } = await mods(); const job = await chain.loadJob(st.jobId); const last = job.events[0].findLast((e) => e.name === 'Delivered'); if (last) setPv(C.previewOf(last.args.envelope)); })().catch(() => {}); }, [st.jobId, done.deliver, done.accept, pv, mods]);
   // poll the balance
   useEffect(() => {
     if (!acct) return;
@@ -113,14 +118,16 @@ export default function Try() {
       const tid = await chain.identity(tunde);
       const id = BigInt(st.jobId);
       const [mine, arbKey, job] = await Promise.all([chain.recipientOf(acct.evm), chain.loadJob(id).then((j) => chain.recipientOf(j.arbiter)), chain.loadJob(id)]);
-      const text = `Hello from Tunde!\n\nThis file was sealed with ML-KEM-1024 to your guest key ${acct.evm}\nand only opened once I was paid. Job #${st.jobId}, ${new Date().toUTCString()}.`;
+      const version = Number(job.milestones[0].deliveries) + 1;
+      const change = st.change ? `\n\nVersion ${version}: updated as you asked: "${st.change}".` : '';
+      const text = `Hello from Tunde!\n\nThis file was sealed with ML-KEM-1024 to your guest key ${acct.evm}\nand only opened once I was paid. Job #${st.jobId}, ${new Date().toUTCString()}.${change}`;
       const f = { name: 'welcome.txt', type: 'text/plain', bytes: new TextEncoder().encode(text) };
-      const preview = { v: 1, name: f.name, type: f.type, size: f.bytes.length, note: 'A short welcome note, as promised.', kind: 'text', data: 'Hello from Tunde!' };
-      const d = await C.sealDelivery(f, { client: mine, arbiter: arbKey, self: C.recipientFromBytes(C.recipientBytes(tid.keys)) }, { jobId: Number(id), milestone: 0, version: 1 }, preview);
-      const sig = await tunde.signPq(await chain.read('deliveryText', [id, 0n, 1, d.delivery, d.keyCommit]));
+      const preview = { v: 1, name: f.name, type: f.type, size: f.bytes.length, note: st.change ? `Version ${version}, with your change: ${st.change}` : 'A short welcome note, as promised.', kind: 'text', data: 'Hello from Tunde!' };
+      const d = await C.sealDelivery(f, { client: mine, arbiter: arbKey, self: C.recipientFromBytes(C.recipientBytes(tid.keys)) }, { jobId: Number(id), milestone: 0, version }, preview);
+      const sig = await tunde.signPq(await chain.read('deliveryText', [id, 0n, version, d.delivery, d.keyCommit]));
       const rc = await chain.sendTx(tunde, 'deliver', [id, 0n, C.toHex(d.envelope), C.toHex(d.ciphertext), d.keyCommit, sig]);
-      addTx('Tunde delivered, sealed to your ML-KEM key (receipt ML-DSA-87 verified)', rc.transactionHash, 'evm', rc);
-      void job;
+      addTx(`Tunde delivered${version > 1 ? ` version ${version}` : ''}, sealed to your ML-KEM key (receipt ML-DSA-87 verified)`, rc.transactionHash, 'evm', rc);
+      setPv(preview); setAiNote(null);
       mark('deliver');
     }),
     accept: () => run('Accepting…', async () => {
@@ -128,6 +135,18 @@ export default function Try() {
       const rc = await chain.sendTx(await guestW(), 'accept', [BigInt(st.jobId), 0n]);
       addTx('You accepted the delivery', rc.transactionHash, 'evm', rc);
       mark('accept');
+    }),
+    changes: () => run('Asking for changes…', async () => {
+      const { chain } = await mods();
+      const rc = await chain.sendTx(await guestW(), 'requestChanges', [BigInt(st.jobId), 0n, note.trim()]);
+      addTx(`You asked for changes: “${note.trim()}”`, rc.transactionHash, 'evm', rc);
+      setSt((s) => { const d = { ...(s.done || {}) }; delete d.deliver; delete d.accept; const n = { ...s, change: note.trim(), done: d }; save({ ...n, log: ctx.current.log || log }); return n; });
+      setNote(''); setPv(null); setAiNote(null);
+      toast.success('Sent back to Tunde', { description: 'The review window restarts when he redelivers. He still can’t be paid.' });
+    }),
+    aicheck: () => run('Asking the AI…', async () => {
+      const { askAI } = await import('@/lib/ai.js');
+      try { setAiNote(await askAI('preview', { preview: pv, criteria: 'A short welcome note, as a text file. Done means: it opens and says hello.', milestone: 'Welcome note' })); } catch (e) { setAiNote({ verdict: 'unclear', summary: e.message }); }
     }),
     claim: () => run('Tunde is claiming…', async () => {
       const { chain, wallet, C } = await mods();
@@ -190,7 +209,27 @@ export default function Try() {
                       {s.key === 'open' && file && <pre className="mt-3 whitespace-pre-wrap rounded-lg bg-black/40 p-3 font-mono text-xs text-jade-200">{file}</pre>}
                       {isNext && (
                         <div className="mt-4 flex flex-wrap gap-2">
-                          {s.key === 'fund' ? (<>
+                          {s.key === 'accept' ? (
+                            <div className="w-full space-y-3">
+                              {pv && (
+                                <div className="rounded-lg border border-white/[0.08] bg-black/30 p-3 text-sm">
+                                  <div className="text-xs text-muted-foreground">Signed public preview · covered by Tunde’s ML-DSA-87 receipt</div>
+                                  <div className="mt-1 font-medium">{pv.name} <span className="text-muted-foreground">· {pv.size} B</span></div>
+                                  <div className="text-zinc-300">{pv.note}</div>
+                                  <pre className="mt-2 rounded bg-black/40 p-2 font-mono text-xs text-zinc-400">{pv.data}…</pre>
+                                </div>
+                              )}
+                              {aiNote && <div className="rounded-lg border border-violet-400/25 bg-violet-400/[0.05] p-3 text-xs text-violet-100"><span className="font-semibold capitalize">{aiNote.verdict}:</span> {aiNote.summary}{Array.isArray(aiNote.checks) && <ul className="mt-1 list-disc pl-4">{aiNote.checks.map((c, k) => <li key={k}>{c}</li>)}</ul>}</div>}
+                              <div className="flex flex-wrap gap-2">
+                                <Button onClick={steps.accept} disabled={!!busy} data-act="try-accept">{busy ? <><Loader2 className="animate-spin" /> {busy}</> : <><Check /> Accept</>}</Button>
+                                <Button variant="ghost" onClick={steps.aicheck} disabled={!!busy || !pv}><Sparkles /> AI check</Button>
+                              </div>
+                              <div className="flex flex-col gap-2 sm:flex-row">
+                                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={160} placeholder="Not happy? e.g. Please add today’s date" className="h-10 flex-1 rounded-xl border border-white/10 bg-black/30 px-3 text-sm outline-none focus:border-gold-500/50" />
+                                <Button variant="secondary" onClick={steps.changes} disabled={!!busy || !note.trim()} data-act="try-changes"><RotateCcw /> Ask for changes</Button>
+                              </div>
+                            </div>
+                          ) : s.key === 'fund' ? (<>
                             <Button onClick={steps.fund} disabled={!!busy} data-act="try-fund">{busy ? <Loader2 className="animate-spin" /> : <Droplets />} Send me 0.6 QOR</Button>
                             <Button variant="secondary" asChild><a href={FAUCET} target="_blank" rel="noreferrer"><ExternalLink /> QoreChain faucet</a></Button>
                           </>) : (

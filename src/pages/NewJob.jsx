@@ -59,6 +59,9 @@ export default function NewJob() {
   const create = async () => {
     try {
       if (!title.trim()) throw new Error('Give the job a title.');
+      const [ready, myKey] = await Promise.all([pub.readContract({ address: ADDRESS, abi, functionName: 'pqReady', args: [W.evm] }).catch(() => false), pub.readContract({ address: ADDRESS, abi, functionName: 'sealKeyHash', args: [W.evm] })]);
+      if (!ready) throw new Error(W.kind === 'qorex' ? 'Your QoreX account has no post-quantum key on chain yet, so QoreChain won’t accept EVM transactions from it. In QoreX, send yourself 0.01 test QOR (that registers your ML-DSA-87 key), then bind your encryption key on My jobs.' : 'This account has no post-quantum key registered yet.');
+      if (/^0x0+$/.test(myKey)) throw new Error('Bind your encryption key first: open My jobs and click “Bind my encryption key”. The contract needs it so deliveries can be sealed to you.');
       if (!open && !isAddress(fl)) throw new Error('Enter a valid 0x address for the freelancer, or post the job openly.');
       if (!isAddress(arAddr)) throw new Error('Enter a valid 0x address for the arbiter, or use the Sealwork testnet arbiter.');
       if ([...(open ? [] : [fl]), arAddr].some((a) => a.toLowerCase() === W.evm.toLowerCase())) throw new Error('You can’t be the freelancer or the arbiter on your own job.');

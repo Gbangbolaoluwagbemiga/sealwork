@@ -42,7 +42,16 @@ export async function connectQoreX() {
     async signPq(text) { return pqSignatureOf(await q.native.signArbitrary(CHAIN_ID, qor, text)); },
     async sealSecret() { return classicalOf(await q.native.signArbitrary(CHAIN_ID, qor, SEAL_KEY_MESSAGE)); },
     async send(tx) {
-      const hash = await wc.sendTransaction({ ...tx, account: evm });
+      let hash;
+      try { hash = await wc.sendTransaction({ ...tx, account: evm }); } catch (e) {
+        const code = e.code ?? e.cause?.code;
+        if (code !== 4100 && !/not been authorized/i.test(e.message || '')) throw e;
+        // QoreX can drop the site's EVM permission; ask again once, then explain
+        await evmProvider.request({ method: 'eth_requestAccounts' }).catch(() => {});
+        try { hash = await wc.sendTransaction({ ...tx, account: evm }); } catch {
+          throw new Error('QoreX didn’t authorise this transaction. Open QoreX, make sure it is on Testnet, unlocked and connected to this site with this account, and that your post-quantum key is registered (send yourself 0.01 QOR once). Then try again.');
+        }
+      }
       const rc = await pub.waitForTransactionReceipt({ hash });
       if (rc.status !== 'success') throw new Error(`transaction reverted: ${hash}`);
       return rc;
