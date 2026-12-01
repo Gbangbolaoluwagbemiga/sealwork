@@ -7,77 +7,99 @@
     {
       "id": "L01",
       "who": "",
-      "text": "Hi, my name is Oluwagbemiga, and this is my project submission for the hackathon. It is called Sealwork.",
-      "speak": "Hi, my name is Oh-loo-wah-gbeh-mee-gah, and this is my project submission for the hackathon. It is called Sealwork."
+      "win": "desk",
+      "text": "Hi, my name is Oluwagbemiga, and here is my project submission for the QoreChain hackathon. It is called Sealwork.",
+      "speak": "Hi, my name is Oh-loo-wah-gbeh-mee-gah, and here is my project submission for the Qore Chain hackathon. It is called Sealwork."
     },
     {
       "id": "L02",
       "who": "The problem",
+      "win": "desk",
       "text": "Freelance work has a trust problem. If the client gets the files first, they can walk away without paying. If the freelancer gets paid first, they can deliver rubbish."
     },
     {
       "id": "L03",
       "who": "The idea",
+      "win": "desk",
       "text": "And anything we put on a public chain today can be harvested now, and decrypted later, once quantum computers arrive. Sealwork fixes both: getting paid is what unlocks the work."
     },
     {
       "id": "L04",
       "who": "Ada · client",
-      "text": "Let me show you on a phone, with real transactions on the QoreChain testnet. This is Ada. She runs a bakery, and she needs a brand kit."
+      "win": "ada",
+      "text": "Let me show you the live app, with real transactions on the QoreChain testnet. In this window, I'm Ada. She runs a bakery, and she needs a brand kit.",
+      "speak": "Let me show you the live app, with real transactions on the Qore Chain testnet. In this window, I'm Ada. She runs a bakery, and she needs a brand kit."
     },
     {
       "id": "L05",
       "who": "Ada · client",
-      "text": "Ada describes the job in one sentence, and the AI drafts the brief and the milestones for her."
+      "win": "ada",
+      "text": "She describes the job in one sentence, and the AI drafts the brief and the milestones for her."
     },
     {
       "id": "L06",
       "who": "Ada · client",
-      "text": "She picks an arbiter from the on-chain registry, and funds the escrow. The job goes up on the job board."
+      "win": "ada",
+      "text": "She picks an arbiter from the on-chain registry, and funds the escrow. Her wallet shows exactly what she is approving."
     },
     {
       "id": "L07",
-      "who": "Tunde · designer",
-      "text": "Now I'm Tunde, the designer. He applies by signing the brief and the arbiter with his post-quantum key, and the contract verifies that signature."
+      "who": "Tunde · freelancer",
+      "win": "tunde",
+      "text": "Now I'll open a new window to play Tunde, the freelancer. He signs in, and finds Ada's job on the job board."
     },
     {
       "id": "L08",
-      "who": "Ada · client",
-      "text": "Ada reviews the applicants, and assigns Tunde."
+      "who": "Tunde · freelancer",
+      "win": "tunde",
+      "text": "He applies by signing the brief and the arbiter with his post-quantum key. The contract verifies that signature on chain."
     },
     {
       "id": "L09",
-      "who": "Tunde · designer",
-      "text": "Tunde delivers. His browser seals the files with ML-KEM encryption, and attaches a small watermarked preview, signed with his receipt."
+      "who": "Ada · client",
+      "win": "ada",
+      "text": "Back in Ada's window, she reviews the applicants, and assigns Tunde."
     },
     {
       "id": "L10",
-      "who": "Ada · client",
-      "text": "Ada can judge the preview, and ask the AI to check it against her brief. But the file itself stays locked. She can't take the work without paying."
+      "who": "Tunde · freelancer",
+      "win": "tunde",
+      "text": "In Tunde's window, he delivers. His browser seals the files with ML-KEM encryption, attaches a watermarked preview, and signs the receipt."
     },
     {
       "id": "L11",
       "who": "Ada · client",
-      "text": "She's happy, so she accepts. She could also ask for changes, or open a dispute."
+      "win": "ada",
+      "text": "Ada judges the signed preview, and asks the AI to check it against her brief. But the file itself stays locked. She can't take the work without paying."
     },
     {
       "id": "L12",
-      "who": "Tunde · designer",
-      "text": "Tunde gets paid by revealing the second half of the key, in the same transaction that unlocks the work."
+      "who": "Ada · client",
+      "win": "ada",
+      "text": "She's happy, so she accepts. She could also ask for changes, or open a dispute."
     },
     {
       "id": "L13",
-      "who": "Ada · client",
-      "text": "And Ada's files open, matching the preview Tunde signed."
+      "who": "Tunde · freelancer",
+      "win": "tunde",
+      "text": "Tunde claims his payment by revealing the second half of the key, in the same transaction that unlocks the work."
     },
     {
       "id": "L14",
-      "who": "Q-Day test",
-      "text": "And on Q-Day? We assume classical keys are broken, and attack the live contract: forged deliveries, forged rulings, a replayed signature, a harvested file. Every attack is refused."
+      "who": "Ada · client",
+      "win": "ada",
+      "text": "And Ada's files open, matching the preview Tunde signed."
     },
     {
       "id": "L15",
+      "who": "Q-Day test",
+      "win": "ada",
+      "text": "And on Q-Day? We assume classical keys are broken, and attack the live contract: forged deliveries, forged rulings, a replayed signature, a harvested file. Every attack is refused."
+    },
+    {
+      "id": "L16",
       "who": "",
+      "win": "card",
       "text": "Sealwork. Fair, quantum-safe payment for digital work. Get paid the moment they unlock it. Thank you for watching."
     }
   ],
