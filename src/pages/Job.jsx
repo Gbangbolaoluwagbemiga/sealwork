@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Briefcase, Check, CheckCircle2, Clock, Download, Eye, ExternalLink, FileLock2, FileText, FileUp, Gavel, KeyRound, Loader2, Lock, MessageSquareWarning, PenLine, RefreshCw, ShieldCheck, Unlock, Undo2, UserCheck, Wand2, Sparkles, X, ImagePlus } from 'lucide-react';
+import { ArrowLeft, Briefcase, ChevronDown, Trophy, Check, CheckCircle2, Clock, Download, Eye, ExternalLink, FileLock2, FileText, FileUp, Gavel, KeyRound, Loader2, Lock, MessageSquareWarning, PenLine, RefreshCw, ShieldCheck, Unlock, Undo2, UserCheck, Wand2, Sparkles, X, ImagePlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.jsx';
 import { Badge } from '@/components/ui/badge.jsx';
@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { buildPreview, finalizePreview, fmtBytes, isPdf, verifiedShot } from '@/lib/preview.js';
 import { askAI } from '@/lib/ai.js';
 import { DELIVERY_MAX, ONCHAIN_MAX, manifestOf, resolveCiphertext, sealedSize, storeCiphertext } from '@/lib/bigfile.js';
+import { ReviewPanel, Reputation } from '@/components/Reviews.jsx';
 import { ATTACH, isTrustedImage, splitPitch, uploadImage } from '@/lib/attach.js';
 
 const fmtLeft = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`);
@@ -50,6 +51,9 @@ export default function JobPage({ id }) {
   const labels = (() => { try { return JSON.parse(LS.get(`sw-labels-${id}`) || '[]'); } catch { return []; } })();
   const total = job.milestones.reduce((a, m) => a + m.amount, 0n);
   const paid = job.milestones.reduce((a, m, i) => a + (STATE[m.state] === 'Paid' ? m.amount : 0n), 0n);
+  const settled = (m) => ['Paid', 'Refunded'].includes(STATE[m.state]);
+  const completed = job.milestones.length > 0 && job.milestones.every(settled);
+  const anyPaid = job.milestones.some((m) => STATE[m.state] === 'Paid');
 
   return (
     <div className="container max-w-5xl py-10">
@@ -61,20 +65,20 @@ export default function JobPage({ id }) {
         <Card className="mt-4 overflow-hidden">
           <div className="flex flex-col gap-6 p-7 md:flex-row md:items-start md:justify-between">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">Job #{id}</Badge><Badge variant={{ client: 'blue', freelancer: 'default', arbiter: 'violet', viewer: 'outline' }[role]}>You are the {role}</Badge>{job.createdTx && <a href={txUrl(job.createdTx)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">funded <ExternalLink className="h-3 w-3" /></a>}</div>
+              <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">Job #{id}</Badge>{completed && <Badge variant="jade" className="gap-1"><Trophy className="h-3 w-3" /> Completed</Badge>}<Badge variant={{ client: 'blue', freelancer: 'default', arbiter: 'violet', viewer: 'outline' }[role]}>You are the {role}</Badge>{job.createdTx && <a href={txUrl(job.createdTx)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">funded <ExternalLink className="h-3 w-3" /></a>}</div>
               <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">{job.title || `Job #${id}`}</h1>
               {brief && <p className="mt-3 max-w-2xl whitespace-pre-line border-l-2 border-white/10 pl-3 text-sm text-zinc-300">{brief}</p>}
               {job.briefOk && <div className="mt-2 flex items-center gap-1.5 text-xs text-jade-300"><ShieldCheck className="h-3.5 w-3.5" /> This brief matches the terms hash locked in the contract.</div>}
             </div>
             <div className="shrink-0 text-left md:text-right">
-              <div className="text-xs uppercase tracking-widest text-muted-foreground">In escrow</div>
+              <div className="text-xs uppercase tracking-widest text-muted-foreground">{completed ? 'Escrow settled' : 'In escrow'}</div>
               <div className="mt-1 text-3xl font-bold">{money(job.token, total)}</div>
               <div className="mt-1 text-xs text-muted-foreground">{money(job.token, paid)} released</div>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-px border-t border-white/[0.06] bg-white/[0.04] md:grid-cols-4">
             {[['Client', 'client', job.client], ['Freelancer', 'freelancer', job.freelancer], ['Arbiter', 'arbiter', job.arbiter]].map(([l, r, a]) => (
-              <div key={l} className="flex items-center gap-3 bg-card p-4"><Avatar role={r} size={32} /><div><div className="text-xs text-muted-foreground">{l}</div><div className="hex">{a.toLowerCase() === ZERO ? 'open to anyone' : short(a)}</div></div></div>
+              <div key={l} className="flex items-center gap-3 bg-card p-4"><Avatar role={r} size={32} /><div><div className="text-xs text-muted-foreground">{l}</div><div className="hex">{a.toLowerCase() === ZERO ? 'open to anyone' : short(a)}</div>{r === 'freelancer' && a.toLowerCase() !== ZERO && <Reputation address={a} className="mt-0.5" />}</div></div>
             ))}
             <div className="bg-card p-4"><div className="text-xs text-muted-foreground">Review window</div><div className="text-sm font-medium">{job.review >= 86400 ? `${job.review / 86400} days` : `${job.review / 60} minutes`}</div></div>
           </div>
@@ -85,6 +89,7 @@ export default function JobPage({ id }) {
       <div className="mt-6 space-y-5">
         {job.milestones.map((m, i) => <Milestone key={i} job={job} i={i} m={m} evs={job.events[i]} role={role} label={labels[i]} keys={me?.keys} reload={load} W={W} />)}
       </div>
+      {anyPaid && job.freelancer.toLowerCase() !== ZERO && <ReviewPanel job={job} role={role} W={W} completed={completed} />}
     </div>
   );
 }
@@ -146,7 +151,7 @@ function OpenBanner({ job, role, me, W, reload }) {
             {list.map((a) => (
               <div key={a.address} className="flex flex-col gap-3 rounded-xl border border-white/[0.08] bg-black/20 p-4 sm:flex-row sm:items-center">
                 <Avatar role="freelancer" size={34} />
-                <div className="min-w-0 flex-1"><div className="hex text-sm">{a.address}</div><Pitch pitch={a.pitch} /><div className="mt-1 flex items-center gap-1 text-xs text-jade-300"><ShieldCheck className="h-3.5 w-3.5" /> signed your brief and arbiter with ML-DSA-87</div></div>
+                <div className="min-w-0 flex-1"><div className="hex text-sm">{a.address}</div><Reputation address={a.address} className="mt-1" /><Pitch pitch={a.pitch} /><div className="mt-1 flex items-center gap-1 text-xs text-jade-300"><ShieldCheck className="h-3.5 w-3.5" /> signed your brief and arbiter with ML-DSA-87</div></div>
                 {role === 'client' && <Button onClick={() => assign(a.address)} disabled={!!busy} data-act="assign"><UserCheck /> Assign</Button>}
               </div>
             ))}
@@ -288,6 +293,8 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
     done(ask.kind === 'changes' ? 'Changes requested' : 'Dispute opened', rc);
   });
 
+  const finished = st === 'Paid' || st === 'Refunded';
+  const [open, setOpen] = useState(!finished);
   const stColor = { Open: 'outline', Delivered: 'default', Accepted: 'jade', Disputed: 'red', Ruled: 'violet', Paid: 'jade', Refunded: 'outline' }[st];
 
   return (
@@ -302,8 +309,11 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
             {st === 'Delivered' && <Badge variant={left > 0 ? 'default' : 'outline'} className="font-mono">{left > 0 ? `review ${fmtLeft(left)}` : 'review over'}</Badge>}
             {st === 'Open' && <Badge variant="outline">due {new Date(Number(m.dueBy) * 1000).toLocaleDateString()}</Badge>}
             <Badge variant={stColor}>{st === 'Ruled' ? `Ruled ${Number(m.freelancerBps) / 100}%` : st}</Badge>
+            {!open && released && (role === 'client' || role === 'freelancer') && <Button size="sm" variant="secondary" onClick={openWork} disabled={!!busy}>{busy ? <Loader2 className="animate-spin" /> : <Unlock />} Open work</Button>}
+            <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={open ? 'Collapse milestone' : 'Expand milestone'} data-act="ms-toggle" className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition hover:bg-white/[0.06] hover:text-foreground"><ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} /></button>
           </div>
         </div>
+        <AnimatePresence initial={false}>{open && (<motion.div key="body" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="overflow-hidden">
         <div className="mt-5"><Stepper st={st} disputed={disputed} /></div>
 
         {/* actions */}
@@ -390,6 +400,7 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
             )}
           </Accordion>
         )}
+        </motion.div>)}</AnimatePresence>
       </Card>
 
       <Dialog open={!!ask} onOpenChange={(o) => !o && setAsk(null)}>
@@ -542,6 +553,45 @@ function Composer({ file, onSeal, onCancel }) {
   );
 }
 
+// what a delivery is doing right now, step by step: big files take a while to upload, and QoreX can take a moment
+// to open each popup, so the freelancer always sees which step is running and for how long
+const DSTEPS = [
+  { re: /^Sealing…$/, t: 'Fetch the client’s and arbiter’s ML-KEM keys' },
+  { re: /preview/i, t: 'Upload the watermarked preview' },
+  { re: /ML-KEM-1024/, t: 'Seal the file with ML-KEM-1024 + AES-256-GCM' },
+  { re: /sealed file/i, t: 'Upload the sealed file (ciphertext only)' },
+  { re: /Signing the receipt/i, t: 'Sign the receipt with ML-DSA-87 (wallet popup)', wallet: true },
+  { re: /Publishing/i, t: 'Publish on QoreChain (wallet popup)', wallet: true },
+];
+function DeliverProgress({ busy }) {
+  const at = Math.max(0, DSTEPS.findIndex((x) => x.re.test(busy)));
+  const [t0] = useState(() => Date.now());
+  const [s0, setS0] = useState(() => Date.now());
+  const [, tick] = useState(0);
+  useEffect(() => { setS0(Date.now()); }, [at]);
+  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
+  const sec = (from) => Math.floor((Date.now() - from) / 1000);
+  return (
+    <div className="mx-auto flex max-w-md flex-col items-center gap-4 text-left">
+      <motion.div animate={{ rotate: 360 }} transition={{ duration: 2, repeat: Infinity, ease: 'linear' }} className="grid h-12 w-12 place-items-center rounded-full border-2 border-gold-500/30 border-t-gold-500" />
+      <div className="text-center font-semibold text-gold-300">{busy}</div>
+      <ol className="w-full space-y-1.5 text-sm">
+        {DSTEPS.map((x, k) => (
+          <li key={k} className={cn('flex items-center gap-2.5', k < at ? 'text-jade-300' : k === at ? 'text-foreground' : 'text-muted-foreground/60')}>
+            {k < at ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : k === at ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-gold-400" /> : <span className="grid h-4 w-4 shrink-0 place-items-center"><span className="h-1.5 w-1.5 rounded-full bg-current" /></span>}
+            <span className="flex-1">{x.t}</span>
+            {k === at && sec(s0) > 1 && <span className="font-mono text-xs text-muted-foreground">{sec(s0)}s</span>}
+          </li>
+        ))}
+      </ol>
+      <div className="text-center text-xs text-muted-foreground">
+        {DSTEPS[at]?.wallet ? 'QoreX builds a post-quantum signature first, so its popup can take up to a minute to appear. Keep this tab open.' : 'Larger files take a little longer to upload. Everything is encrypted in your browser before it leaves.'}
+        <span className="ml-1 font-mono">· {sec(t0)}s total</span>
+      </div>
+    </div>
+  );
+}
+
 function DropZone({ onFile, busy, version }) {
   const [over, setOver] = useState(false);
   const [file, setFile] = useState(null);
@@ -557,11 +607,7 @@ function DropZone({ onFile, busy, version }) {
     >
       <input ref={input} type="file" data-act="deliver" className="hidden" onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) setFile(f); }} />
       {busy ? (
-        <div className="flex flex-col items-center gap-3">
-          <motion.div animate={{ rotate: 360 }} transition={{ duration: 2, repeat: Infinity, ease: 'linear' }} className="grid h-12 w-12 place-items-center rounded-full border-2 border-gold-500/30 border-t-gold-500" />
-          <div className="font-semibold text-gold-300">{busy}</div>
-          <div className="text-xs text-muted-foreground">Everything is encrypted in your browser before it leaves.</div>
-        </div>
+        <DeliverProgress busy={busy} />
       ) : (
         <div className="flex flex-col items-center gap-2">
           <FileUp className="h-8 w-8 text-gold-400" strokeWidth={1.5} />

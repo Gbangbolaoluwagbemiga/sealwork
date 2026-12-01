@@ -121,7 +121,7 @@ function Dashboard() {
               <Card className="flex flex-col gap-4 p-5 transition group-hover:border-white/20 sm:flex-row sm:items-center">
                 <Avatar role={r} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{j.title}</span><Badge variant={{ client: 'blue', freelancer: 'default', arbiter: 'violet' }[r] || 'outline'}>{r}</Badge>{act && <Badge variant="jade">Your move</Badge>}</div>
+                  <div className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{j.title}</span><Badge variant={{ client: 'blue', freelancer: 'default', arbiter: 'violet' }[r] || 'outline'}>{r}</Badge>{act && <Badge variant="jade">Your move</Badge>}{j.milestones.length > 0 && done === j.milestones.length && <Badge variant="jade">✓ Completed</Badge>}</div>
                   <div className="mt-1 text-xs text-muted-foreground">#{String(j.id)} · client <span className="hex">{short(j.client)}</span> · freelancer <span className="hex">{j.freelancer.toLowerCase() === ZERO ? 'open, on the job board' : short(j.freelancer)}</span></div>
                 </div>
                 <div className="flex items-center gap-5">

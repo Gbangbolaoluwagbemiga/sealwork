@@ -68,7 +68,7 @@ export function WalletSheet({ req, onDone }) {
   );
 }
 
-const PHASE = { prepare: 'Opening a post-quantum EVM window…', wallet: 'Confirm in your wallet…', chain: 'Confirming on QoreChain…' };
+const PHASE = { connect: 'Reconnecting to QoreX…', prepare: 'Opening a post-quantum EVM window…', wallet: 'Confirm in your wallet…', chain: 'Confirming on QoreChain…' };
 /** a small pill that says what the current transaction is waiting for */
 export function TxStatus() {
   const [p, setP] = useState(null);
@@ -88,7 +88,8 @@ export function TxStatus() {
             <Loader2 className="h-4 w-4 animate-spin text-gold-400" />
             <span className="font-medium">{PHASE[p.phase]}</span>
             {sec > 2 && <span className="font-mono text-xs text-muted-foreground">{sec}s</span>}
-            {p.phase === 'wallet' && sec > 8 && <span className="text-xs text-muted-foreground">· popup not showing? click the QoreX icon</span>}
+            {p.phase === 'wallet' && sec > 6 && sec <= 25 && <span className="text-xs text-muted-foreground">· QoreX prepares a post-quantum signature before its popup opens</span>}
+            {p.phase === 'wallet' && sec > 25 && <span className="text-xs text-muted-foreground">· still nothing? click the QoreX icon in your toolbar</span>}
             {p.hash && <a href={`https://explore.qore.network/tx/${p.hash}`} target="_blank" rel="noreferrer" className="font-mono text-xs text-gold-300 hover:underline">{p.hash.slice(0, 10)}…</a>}
           </div>
         </motion.div>

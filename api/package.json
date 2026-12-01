@@ -1,1 +1,1 @@
-{ "type": "commonjs", "dependencies": { "@vercel/blob": "^2.9.0" } }
+{ "type": "commonjs", "dependencies": { "@vercel/blob": "^2.9.0", "viem": "^2.58.8", "@qorechain/qoresign": "^0.1.0" } }

@@ -69,8 +69,11 @@ export async function connectQoreX(onStep = () => {}, { silent = false } = {}) {
   let ready = !silent;
   const ensureReady = async () => {
     if (ready) return;
-    await waitFor(q.native.enable(CHAIN_ID), 60000, 'connection').catch(() => {});
-    try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ }
+    // enable() never answers on some accounts (coin 60), so it gets a short budget, run alongside the EVM
+    // permission check; waiting longer only delays the real popup
+    txStatus('connect');
+    await Promise.allSettled([waitFor(q.native.enable(CHAIN_ID), 6000, 'connection'), waitFor(evmProvider.request({ method: 'eth_requestAccounts' }), 6000, 'EVM account')]);
+    try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 5000, 'network'); } catch { /* QoreX picks the lane itself */ }
     ready = true;
   };
   // a request QoreX never answers must not freeze the page
