@@ -197,7 +197,7 @@ function newJobView() {
       <label>Freelancer address<input id="fl" placeholder="0x…" value="${demo ? DEP.demo?.freelancer || '' : ''}"></label>
       <label>Arbiter address<input id="ar" placeholder="0x…" value="${demo ? DEP.demo?.arbiter || '' : ''}"></label>
     </div>
-    <label>Pay in<select id="cur"><option value="usd" selected>fUSD (testnet stablecoin)</option><option value="qor">QOR</option></select></label>
+    <label>Pay in<select id="cur"><option value="qor" selected>QOR</option><option value="usd">fUSD (testnet stablecoin)</option></select></label>
     <div id="ms"></div>
     <button class="btn ghost sm" id="addms">+ Milestone</button>
     <label>Review window<select id="rev"><option value="300">5 minutes (demo)</option><option value="86400">1 day</option><option value="259200" selected>3 days</option><option value="604800">7 days</option></select></label>
@@ -215,8 +215,13 @@ function newJobView() {
   };
   const total = () => { $('#tot').textContent = `${[...app.querySelectorAll('.amt')].reduce((s, i) => s + (+i.value || 0), 0).toFixed(2)} ${$('#cur').value === 'usd' ? 'fUSD' : 'QOR'}`; };
   $('#cur').addEventListener('change', total);
-  addMs(demo ? '150' : '', 3);
-  addMs(demo ? '100' : '', 7);
+  addMs(demo ? '0.3' : '', 3);
+  addMs(demo ? '0.2' : '', 7);
+  pub.readContract({ address: FUSD, abi: ERC20_ABI, functionName: 'balanceOf', args: [W.evm] }).then((b) => {
+    if (b >= 1_000000n) { $('#cur').value = 'usd'; if (demo) { const a = app.querySelectorAll('.amt'); a[0].value = '150'; a[1].value = '100'; } }
+    else $('#cur').value = 'qor';
+    total();
+  }).catch(() => {});
   total();
   $('#addms').addEventListener('click', () => addMs());
   $('#create').addEventListener('click', (e) => busy(e.currentTarget, 'Funding…', async () => {

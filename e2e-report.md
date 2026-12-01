@@ -1,0 +1,42 @@
+# Sealwork on the QoreChain testnet: end-to-end run
+
+Run 2026-12-01T09:35:30.488Z by `node scripts/e2e.mjs`. Contract `0x75667fd9d2cfa28f403b4dba94d006f219cb7cc7` on qorechain-diana (EVM chain 9800).
+
+- deployer qor187z909k2ttgkwezhw4qzyzwkugfdrvh06wuj5m balance 18.9225 QOR
+- deployer PQ key: already
+- client PQ key: already
+- freelancer PQ key: already
+- arbiter PQ key: already
+- Sealwork at 0x75667fd9d2cfa28f403b4dba94d006f219cb7cc7
+- deployer pqReady on chain (0x0a02): true
+- client pqReady on chain (0x0a02): true
+- freelancer pqReady on chain (0x0a02): true
+- arbiter pqReady on chain (0x0a02): true
+- client encryption key already bound
+- freelancer encryption key already bound
+- arbiter encryption key already bound
+- client ML-KEM-1024 key in the QoreChain KEM registry: already registered
+- freelancer ML-KEM-1024 key in the QoreChain KEM registry: already registered
+- arbiter ML-KEM-1024 key in the QoreChain KEM registry: already registered
+- job 3 created, 1 QOR escrowed [0x117140d7…](https://explore.qore.network/tx/0x117140d72f580a955c63561f455e94731161f093ddda7db0ad084b89aace6e93)
+- milestone 0 delivered (v1): 2651 B ciphertext + 6859 B ML-KEM envelope in the event log, receipt signed with ML-DSA-87 [0xd0ae22f5…](https://explore.qore.network/tx/0xd0ae22f5f0db1cbe99ea6361a639ad348ee1ce722b41e15b13377667d932cdd0) (gas 574763)
+- client tries to open before paying: refused (needs K2)
+- client accepted milestone 0 [0xcb001a38…](https://explore.qore.network/tx/0xcb001a38a37814c3656308c997b7cea4952c0507a00d3f637e4723d04a84932c)
+- freelancer claimed: paid 0.6 QOR and released K2 in the same tx [0x94af608b…](https://explore.qore.network/tx/0x94af608bf23533da9937361661ae17d2ccb9c8fe60064d0270ed9341220d3d29)
+- client opened "brand-kit-v1.txt" (2560 B) with K1 (ML-KEM) + K2 (chain): matches
+- an outsider with the whole chain history and K2: cannot open (K1 is under ML-KEM-1024)
+- milestone 1 delivered (v1): 780 B ciphertext + 6859 B ML-KEM envelope in the event log, receipt signed with ML-DSA-87 [0x49c7505f…](https://explore.qore.network/tx/0x49c7505fad3abc2624b2db75a930bd9adaab6a0b7355896cb1a8dea4f9374c70) (gas 529134)
+- client disputed milestone 1 [0xb815b372…](https://explore.qore.network/tx/0xb815b3721af2babd242255874f2c83d5c884c9364bdde2e32756b8ddc431b110)
+- freelancer sealed K2 to the arbiter (ML-KEM-1024) [0x988d4692…](https://explore.qore.network/tx/0x988d46928c637b82058fbd552622d4834046b259ac9188ae96e86414f40160f1)
+- arbiter opened the disputed work: "brand-kit-v2.txt" (690 B)
+- arbiter ruled 70% to the freelancer, ML-DSA-87 signature verified on chain; client refunded 0.12 QOR [0x9cdb3d52…](https://explore.qore.network/tx/0x9cdb3d52d62fd7b9adb4593fd8275494c5da3c273def10274f5f63d428a7e57c)
+- freelancer claimed the 70% by releasing K2 [0x101a119a…](https://explore.qore.network/tx/0x101a119a80937aa14e20c2688fdd0066a2685a0d4f5a1a02a1b4eed89eaa16df)
+- ruling whose signature says 100% but the call says 40%: refused (BadSignature)
+- the arbiter's signature replayed on another job: refused (BadState)
+- a ruling signed by the client, sent by the arbiter: refused (BadSignature)
+- the client trying to rule for themselves: refused (NotParty)
+- the freelancer claiming a disputed milestone: refused (BadState)
+- a stranger accepting someone else's delivery: refused (NotParty)
+- the honest 50/50 ruling on job 4 went through [0xf0f8d77a…](https://explore.qore.network/tx/0xf0f8d77acf9d9a8d1073e31221a0a133b5ebe4641101ce08ff511bca48c6d260)
+- claiming with a guessed key: refused (WrongKey)
+- freelancer claimed its 50% with the real key [0xe7ba51e8…](https://explore.qore.network/tx/0xe7ba51e8bc42ffca9c29ba170381088c472e38b98ebac72cc10d019155328192)

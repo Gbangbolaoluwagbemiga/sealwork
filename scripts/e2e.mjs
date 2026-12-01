@@ -44,10 +44,10 @@ if (!address || (await Q.pub.getCode({ address })) === undefined) {
 Q.scopeWindowsTo([address]); // later windows are scoped to the contract that checks our ML-DSA-87 signatures
 const read = (fn, args = []) => Q.pub.readContract({ address, abi, functionName: fn, args });
 const call = async (who, fn, args, value) => {
-  const rc = await Q.evmSend(who, { to: address, data: encodeFunctionData({ abi, functionName: fn, args }), value, gas: 12_000_000n });
+  const rc = await Q.evmSend(who, { to: address, data: encodeFunctionData({ abi, functionName: fn, args }), value });
   return rc;
 };
-const call2 = (who, to, abi2, fn, args) => Q.evmSend(who, { to, data: encodeFunctionData({ abi: abi2, functionName: fn, args }), gas: 200_000n });
+const call2 = (who, to, abi2, fn, args) => Q.evmSend(who, { to, data: encodeFunctionData({ abi: abi2, functionName: fn, args }) });
 const events = (rc) => rc.logs.filter((l) => l.address.toLowerCase() === address.toLowerCase()).map((l) => decodeEventLog({ abi, ...l }));
 
 for (const a of [dep, client, dev, arb]) say(`${a.name} pqReady on chain (0x0a02): ${await read('pqReady', [a.evm])}`);
@@ -55,12 +55,12 @@ for (const a of [dep, client, dev, arb]) say(`${a.name} pqReady on chain (0x0a02
 // 3. each party binds an ML-KEM-1024 encryption key with an ML-DSA-87 signature
 const keysOf = {};
 for (const a of [client, dev, arb]) {
-  const keys = C.sealKeysFrom(C.seedFromSecret(a.privateKey)); // demo accounts: seed from the account key; the app uses a wallet signature
+  const keys = C.sealKeysFrom(C.seedFromSecret(Q.privBytes(a))); // demo accounts: seed from the account key; the app uses a wallet signature
   keysOf[a.name] = keys;
   const r = C.recipientBytes(keys);
   if ((await read('sealKeyHash', [a.evm])) === keccak256(r)) { say(`${a.name} encryption key already bound`); continue; }
   const sig = Q.signPq(a, await read('sealKeyText', [keccak256(r)]));
-  const rc = await call(a, 'bindSealKey', [r, sig]);
+  const rc = await call(a, 'bindSealKey', [C.toHex(r), sig]);
   say(`${a.name} bound its ML-KEM-1024 key, ML-DSA-87 signature verified on chain ${tx(rc.transactionHash)} (gas ${rc.gasUsed})`);
 }
 // ...and publishes the same ML-KEM-1024 key in QoreChain's official KEM registry, so any app can seal to it
@@ -82,12 +82,12 @@ if (useUsd) {
   say(`client approved 250 fUSD ${tx(a.transactionHash)}`);
   rc = await call(client, 'createJob', [Q.FUSD, dev.evm, arb.evm, [150_000000n, 100_000000n], dues, 120n, brief, 'Brand kit for a Lagos bakery']);
 } else {
-  rc = await call(client, 'createJob', ['0x0000000000000000000000000000000000000000', dev.evm, arb.evm, [parseEther('1.5'), parseEther('1')], dues, 120n, brief, 'Brand kit for a Lagos bakery'], parseEther('2.5'));
+  rc = await call(client, 'createJob', ['0x0000000000000000000000000000000000000000', dev.evm, arb.evm, [parseEther('0.6'), parseEther('0.4')], dues, 120n, brief, 'Brand kit for a Lagos bakery'], parseEther('1'));
 }
 const unit = useUsd ? 'fUSD' : 'QOR';
 const fmt = (v) => (useUsd ? (Number(v) / 1e6).toFixed(2) : formatEther(v));
 const id = events(rc).find((e) => e.eventName === 'JobCreated').args.id;
-say(`job ${id} created, ${useUsd ? '250 fUSD' : '2.5 QOR'} escrowed ${tx(rc.transactionHash)}`);
+say(`job ${id} created, ${useUsd ? '250 fUSD' : '1 QOR'} escrowed ${tx(rc.transactionHash)}`);
 
 // 5. milestone 0: deliver, accept, claim (payment and key in one transaction), client opens the file
 const file = { name: 'brand-kit-v1.txt', type: 'text/plain', bytes: new TextEncoder().encode('Sealwork e2e deliverable: logo.svg, palette.pdf, usage-guide.md\n'.repeat(40)) };
@@ -99,6 +99,12 @@ const deliverIt = async (m, f) => {
   const r = await call(dev, 'deliver', [id, BigInt(m), C.toHex(d.envelope), C.toHex(d.ciphertext), d.keyCommit, sig]);
   say(`milestone ${m} delivered (v${version}): ${d.ciphertext.length} B ciphertext + ${d.envelope.length} B ML-KEM envelope in the event log, receipt signed with ML-DSA-87 ${tx(r.transactionHash)} (gas ${r.gasUsed})`);
   return { ...d, version, rc: r };
+};
+const deliverIt2 = async (jid) => {
+  const d = await C.sealDelivery({ name: 'attack.txt', type: 'text/plain', bytes: new TextEncoder().encode('x'.repeat(200)) }, { client: rcp('client'), arbiter: rcp('arbiter'), self: rcp('freelancer') }, { jobId: Number(jid), milestone: 0, version: 1 });
+  const sig = Q.signPq(dev, await read('deliveryText', [jid, 0n, 1, d.delivery, d.keyCommit]));
+  await call(dev, 'deliver', [jid, 0n, C.toHex(d.envelope), C.toHex(d.ciphertext), d.keyCommit, sig]);
+  return d;
 };
 const d0 = await deliverIt(0, file);
 const ev0 = events(d0.rc).find((e) => e.eventName === 'Delivered').args;
@@ -134,11 +140,29 @@ say(`arbiter ruled 70% to the freelancer, ML-DSA-87 signature verified on chain;
 rc = await call(dev, 'claim', [id, 1n, C.openOwnK2(ev1.envelope, keysOf.freelancer)]);
 say(`freelancer claimed the 70% by releasing K2 ${tx(rc.transactionHash)}`);
 
-// 7. a forged ruling is refused (signature over 100% presented as 40%) — simulated, so nothing is spent
-try {
-  await Q.pub.simulateContract({ address, abi, functionName: 'rule', args: [id, 1n, 4000, rsig], account: arb.evm });
-  say('forged ruling: ACCEPTED (bad)');
-} catch (e) { say(`forged ruling refused by the contract: ${(e.shortMessage || e.message).split('\n')[0]}`); }
+// 7. attacks the contract must refuse (simulated, so nothing is spent); each must fail for the stated reason
+const attempt = async (label, fn, args, account, want) => {
+  try { await Q.pub.simulateContract({ address, abi, functionName: fn, args, account }); say(`${label}: ACCEPTED (bad)`); }
+  catch (e) { const got = e.cause?.data?.errorName || e.cause?.reason || (e.shortMessage || '').split('\n')[0]; say(`${label}: refused (${got})${want && got !== want ? ` — expected ${want}` : ''}`); }
+};
+// a fresh dispute to attack: a third milestone-less trick is not possible, so open a one-milestone job and dispute it
+rc = await call(client, 'createJob', ['0x0000000000000000000000000000000000000000', dev.evm, arb.evm, [parseEther('0.1')], [now + 86400n], 120n, brief, 'Attack surface'], parseEther('0.1'));
+const id2 = events(rc).find((e) => e.eventName === 'JobCreated').args.id;
+const d2 = await deliverIt2(id2);
+await call(client, 'dispute', [id2, 0n, 'testing forged rulings']);
+const realSig = Q.signPq(arb, await read('rulingText', [id2, 0n, d2.delivery, 10000]));
+await attempt('ruling whose signature says 100% but the call says 40%', 'rule', [id2, 0n, 4000, realSig], arb.evm, 'BadSignature');
+await attempt('the arbiter\'s signature replayed on another job', 'rule', [id, 1n, 10000, realSig], arb.evm, 'BadState');
+await attempt('a ruling signed by the client, sent by the arbiter', 'rule', [id2, 0n, 10000, Q.signPq(client, await read('rulingText', [id2, 0n, d2.delivery, 10000]))], arb.evm, 'BadSignature');
+await attempt('the client trying to rule for themselves', 'rule', [id2, 0n, 0, realSig], client.evm, 'NotParty');
+await attempt('the freelancer claiming a disputed milestone', 'claim', [id2, 0n, d2.keyPart], dev.evm, 'BadState');
+await attempt('a stranger accepting someone else\'s delivery', 'accept', [id2, 0n], dep.evm, 'NotParty');
+const fair = Q.signPq(arb, await read('rulingText', [id2, 0n, d2.delivery, 5000]));
+rc = await call(arb, 'rule', [id2, 0n, 5000, fair]);
+say(`the honest 50/50 ruling on job ${id2} went through ${tx(rc.transactionHash)}`);
+await attempt('claiming with a guessed key', 'claim', [id2, 0n, keccak256('0x01')], dev.evm, 'WrongKey');
+rc = await call(dev, 'claim', [id2, 0n, d2.keyPart]);
+say(`freelancer claimed its 50% with the real key ${tx(rc.transactionHash)}`);
 
 const depj = JSON.parse(fs.readFileSync(DEP));
 depj.demo = { client: client.evm, freelancer: dev.evm, arbiter: arb.evm };

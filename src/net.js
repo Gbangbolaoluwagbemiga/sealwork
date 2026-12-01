@@ -5,7 +5,7 @@ import {
   deriveUnifiedAccount, EthNativeSigner, msg as qmsg, fetchKemKey, buildRegisterPqcKeyMsg, signProofOfPossession, openEvmWindowMsg, fetchEvmWindow,
 } from '@qorechain/sdk';
 import { mldsa87 } from '@qorechain/pqc';
-import { createPublicClient, createWalletClient, http, defineChain, concat, toBytes, toHex } from 'viem';
+import { createPublicClient, createWalletClient, http, defineChain, concat, toBytes, toHex, hexToBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
 export const CHAIN_ID = 'qorechain-diana';
@@ -40,7 +40,7 @@ export async function pqStatus(address) {
   return r.ok ? r.json() : null;
 }
 
-async function native(acct, messages, { classical = false, gas = 400000 } = {}) {
+async function native(acct, messages, { classical = false, gas = 700000 } = {}) {
   const seq = await accountSeq(acct.cosmos);
   if (!seq) throw new Error(`${acct.cosmos} has no account yet: fund it first`);
   const signer = new EthNativeSigner(acct, { rest: REST, signMode: classical ? 'classical' : 'hybrid' });
@@ -55,23 +55,27 @@ export async function ensureRegistered(acct) {
   const st = await pqStatus(acct.cosmos);
   if (st && (st.registered || st.account?.registered || st.public_key || st.account?.public_key)) return 'already';
   const proofOfPossession = signProofOfPossession({ chainId: CHAIN_ID, account: acct.cosmos, keypair: acct.pqc, algorithmId: 1 });
-  const msg = buildRegisterPqcKeyMsg(acct.cosmos, { pqcKeypair: acct.pqc, ecdsaPubkey: acct.publicKey, keyType: 'eth_secp256k1', proofOfPossession });
+  const msg = buildRegisterPqcKeyMsg(acct.cosmos, { pqcKeypair: acct.pqc, keyType: 'hybrid', proofOfPossession });
   return native(acct, [msg], { classical: true });
 }
 
 export async function send(from, toQor, uqor) {
-  return native(from, [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: { fromAddress: from.cosmos, toAddress: toQor, amount: [{ denom: 'uqor', amount: String(uqor) }] } }], { gas: 200000 });
+  return native(from, [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: { fromAddress: from.cosmos, toAddress: toQor, amount: [{ denom: 'uqor', amount: String(uqor) }] } }], { gas: 600000 });
 }
 
 /** Open an EVM authorisation window (hybrid-signed on the native lane) if none is live with room left. */
 export async function ensureWindow(acct, { txs = 20, value = 50_000_000n, blocks = 3000 } = {}) {
   const w = await fetchEvmWindow({ rest: REST, address: acct.cosmos }).catch(() => null);
   if (w?.live && w.remainingTxs > 1n && w.remainingValue > value / 4n && w.remainingBlocks > 60n) return 'live';
-  return native(acct, [openEvmWindowMsg({ sender: acct.cosmos, blocks, maxTxs: txs, maxValue: String(value), ...(SCOPE.length ? { validators: SCOPE } : {}) })], { gas: 300000 });
+  return native(acct, [openEvmWindowMsg({ sender: acct.cosmos, blocks, maxTxs: txs, maxValue: String(value), ...(SCOPE.length ? { validators: SCOPE } : {}) })], { gas: 700000 });
 }
 
+/** the account's secp256k1 key as 0x hex, whatever form the SDK hands back */
+export function privHex(acct) { const k = acct.privateKey; return typeof k === 'string' ? (k.startsWith('0x') ? k : `0x${k}`) : toHex(k); }
+export function privBytes(acct) { return hexToBytes(privHex(acct)); }
+
 export function wallet(acct) {
-  return createWalletClient({ account: privateKeyToAccount(toHex(acct.privateKey)), chain: qore, transport: http() });
+  return createWalletClient({ account: privateKeyToAccount(privHex(acct)), chain: qore, transport: http() });
 }
 
 /** Send an EVM tx inside the window: open it first, THEN read the nonce (opening advances it). */
@@ -79,7 +83,9 @@ export async function evmSend(acct, tx) {
   await ensureWindow(acct);
   const w = wallet(acct);
   const nonce = await pub.getTransactionCount({ address: acct.evm, blockTag: 'pending' });
-  const hash = await w.sendTransaction({ ...tx, nonce });
+  // estimate rather than reserve a huge limit: the node holds limit x price against the balance up front
+  const gas = ((await pub.estimateGas({ account: acct.evm, to: tx.to, data: tx.data, value: tx.value })) * 13n) / 10n;
+  const hash = await w.sendTransaction({ ...tx, gas, nonce });
   const rc = await pub.waitForTransactionReceipt({ hash });
   if (rc.status !== 'success') throw new Error(`EVM tx reverted: ${hash}`);
   return rc;
@@ -94,7 +100,7 @@ export function signPq(acct, text) {
 export async function registerKem(acct, mlkemPublicKey) {
   const cur = await kemKeyOf(acct.cosmos);
   if (cur?.registered && cur.publicKey && toHex(cur.publicKey) === toHex(mlkemPublicKey)) return 'already';
-  return native(acct, [qmsg.pqc.registerKemKey({ sender: acct.cosmos, algorithmId: 2, publicKey: mlkemPublicKey })], { gas: 400000 });
+  return native(acct, [qmsg.pqc.registerKemKey({ sender: acct.cosmos, algorithmId: 2, publicKey: mlkemPublicKey })], { gas: 900000 });
 }
 
 /** The ML-KEM-1024 key QoreChain's registry holds for an address (qor1 or 0x), or null. */
@@ -113,7 +119,7 @@ export async function kemKeyOf(address) {
 
 /** Move a bank coin (QOR or an erc20: denom such as fUSD) on the native lane. */
 export async function sendDenom(from, toQor, denom, amount) {
-  return native(from, [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: { fromAddress: from.cosmos, toAddress: toQor, amount: [{ denom, amount: String(amount) }] } }], { gas: 200000 });
+  return native(from, [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: { fromAddress: from.cosmos, toAddress: toQor, amount: [{ denom, amount: String(amount) }] } }], { gas: 600000 });
 }
 export const ERC20_ABI = [
   { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] },

@@ -3,7 +3,7 @@
 //   { kind, name, evm, qor, signPq(text) -> 0x ML-DSA-87 signature, sealSecret() -> bytes, send({to,data,value}) -> receipt }
 import { createWalletClient, custom, toHex, hexToBytes } from 'viem';
 import { deriveUnifiedAccount } from '@qorechain/sdk';
-import { CHAIN_ID, qore, pub, evmSend, signPq } from './net.js';
+import { CHAIN_ID, qore, pub, evmSend, signPq, privBytes } from './net.js';
 import { SEAL_KEY_MESSAGE } from './core.js';
 
 const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -62,7 +62,7 @@ export async function connectPersona(role) {
   return {
     kind: 'demo', role, name: p.label, evm: a.evm, qor: a.cosmos,
     async signPq(text) { return signPq(a, text); },
-    async sealSecret() { return a.privateKey; },
-    async send(tx) { return evmSend(a, { ...tx, gas: tx.gas ?? 12_000_000n }); },
+    async sealSecret() { return privBytes(a); },
+    async send(tx) { return evmSend(a, tx); },
   };
 }
