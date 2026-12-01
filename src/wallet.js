@@ -26,16 +26,27 @@ function classicalOf(r) {
 
 export { hasQoreX, detectQoreX } from './lib/lite.js';
 
-export async function connectQoreX() {
+// A QoreX request waits for the user in the extension; if its popup didn't open, nothing on the page says so.
+// Each step reports what it is waiting for and gives up with instructions instead of spinning forever.
+const WAIT_HELP = 'Click the QoreX icon in your browser toolbar: a request from Sealwork may be waiting there. Make sure QoreX is unlocked and on Testnet, then try again.';
+function waitFor(promise, ms, what) {
+  return Promise.race([promise, new Promise((_, bad) => setTimeout(() => bad(new Error(`QoreX didn’t answer the ${what} request. ${WAIT_HELP}`)), ms))]);
+}
+
+export async function connectQoreX(onStep = () => {}) {
   const q = window.qorex;
   if (!q?.native) throw new Error('QoreX is not available. Unlock it, switch it to Testnet, and reload the page.');
   const evmProvider = q.evm || window.__qorexEvm;
   if (!evmProvider) throw new Error('QoreX did not expose its EVM provider.');
-  await q.native.enable(CHAIN_ID);
-  const key = await q.native.getKey(CHAIN_ID);
+  onStep('Approve Sealwork in QoreX…');
+  await waitFor(q.native.enable(CHAIN_ID), 90000, 'connection');
+  onStep('Reading your QoreX account…');
+  const key = await waitFor(q.native.getKey(CHAIN_ID), 30000, 'account');
   const qor = key.bech32Address;
-  const [evm] = await evmProvider.request({ method: 'eth_requestAccounts' });
-  try { await evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }); } catch { /* QoreX picks the lane itself */ }
+  onStep('Approve your EVM address in QoreX…');
+  const [evm] = await waitFor(evmProvider.request({ method: 'eth_requestAccounts' }), 90000, 'EVM account');
+  onStep('Switching QoreX to the QoreChain testnet…');
+  try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ }
   const wc = createWalletClient({ chain: qore, transport: custom(evmProvider), account: evm });
   return {
     kind: 'qorex', name: key.name || 'QoreX', evm, qor,

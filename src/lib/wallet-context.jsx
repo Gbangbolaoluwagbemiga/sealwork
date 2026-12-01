@@ -13,6 +13,7 @@ export function WalletProvider({ children }) {
   const [id, setId] = useState(null);
   const [qorex, setQorex] = useState(false);
   const [connecting, setConnecting] = useState(null);
+  const [step, setStep] = useState('');
   const [req, setReq] = useState(null);
   useEffect(() => { import('../wallet.js').then((w) => w.setConfirmer((r) => new Promise((res) => {
     let autoOk = false; try { autoOk = sessionStorage.getItem('sw-autosign') === '1'; } catch { /* private mode */ }
@@ -42,21 +43,22 @@ export function WalletProvider({ children }) {
   const connect = useCallback(async (kind) => {
     setConnecting(kind);
     try {
+      setStep('Loading the post-quantum toolkit…');
       const [wallet] = await heavy();
-      const w = kind === 'qorex' ? await wallet.connectQoreX() : kind === 'guest' ? await wallet.connectGuest() : await wallet.connectPersona(kind);
+      const w = kind === 'qorex' ? await wallet.connectQoreX(setStep) : kind === 'guest' ? await wallet.connectGuest() : await wallet.connectPersona(kind);
       setW(w);
       setId(null);
       window.scrollTo({ top: 0, behavior: 'instant' });
-      await refreshIdentity(w);
+      refreshIdentity(w); // keys load in the background; the identity panel shows its own progress
       toast.success(w.kind === 'demo' ? `You are now ${w.name}` : w.kind === 'guest' ? 'Signed in as your guest account' : 'QoreX connected', { description: w.kind === 'demo' ? 'Shared testnet persona. Switch any time from the top bar.' : w.qor });
       return w;
     } catch (e) {
       toast.error('Could not connect', { description: e.message });
       throw e;
-    } finally { setConnecting(null); }
+    } finally { setConnecting(null); setStep(''); }
   }, [refreshIdentity]);
 
   const disconnect = useCallback(() => { setW(null); setId(null); }, []);
 
-  return <Ctx.Provider value={{ W, id, qorex, connecting, connect, disconnect, refreshIdentity, redetect }}>{children}<WalletSheet req={req} onDone={(ok) => { req?.res(ok); setReq(null); }} /></Ctx.Provider>;
+  return <Ctx.Provider value={{ W, id, qorex, connecting, step, connect, disconnect, refreshIdentity, redetect }}>{children}<WalletSheet req={req} onDone={(ok) => { req?.res(ok); setReq(null); }} /></Ctx.Provider>;
 }
