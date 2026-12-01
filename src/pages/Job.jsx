@@ -481,7 +481,7 @@ function SignedPreview({ p, released }) {
           <div className={cn('grid gap-3', shown === 1 ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3')}>
             {imgs.map((im, k) => (
               <button key={k} type="button" onClick={() => im.src && setBig(k)} className="group relative overflow-hidden rounded-xl bg-white/[0.03] ring-1 ring-white/10 transition hover:ring-gold-500/50" data-act="preview-shot">
-                {im.src ? <img src={im.src} alt={`Preview ${k + 1}`} className={cn('w-full object-contain', shown === 1 ? 'max-h-[420px]' : 'h-56 bg-white')} /> : <div className="grid h-56 place-items-center text-xs text-muted-foreground">{im.ok === false ? 'Doesn’t match the signed hash' : <Loader2 className="h-5 w-5 animate-spin" />}</div>}
+                {im.src ? <img src={im.src} alt={`Preview ${k + 1}`} className={cn(p.shots || p.local ? 'w-full object-contain' : 'mx-auto max-w-[240px] object-contain', shown === 1 ? 'max-h-[420px]' : 'h-56 bg-white')} /> : <div className="grid h-56 place-items-center text-xs text-muted-foreground">{im.ok === false ? 'Doesn’t match the signed hash' : <Loader2 className="h-5 w-5 animate-spin" />}</div>}
                 <span className="absolute left-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-[11px] text-white">{p.kind === 'pdf' ? `Page ${k + 1}` : 'Watermarked sample'}</span>
                 {im.ok && <span className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-jade-500/90 px-2 py-0.5 text-[11px] font-semibold text-[#06231a]"><CheckCircle2 className="h-3 w-3" /> signed</span>}
               </button>
@@ -498,7 +498,8 @@ function SignedPreview({ p, released }) {
       <Dialog open={big != null} onOpenChange={(o) => !o && setBig(null)}>
         <DialogContent className="max-w-5xl">
           {big != null && imgs[big]?.src && (<>
-            <img src={imgs[big].src} alt="" className="max-h-[78vh] w-full rounded-xl bg-white object-contain" />
+            <img src={imgs[big].src} alt="" className={cn('max-h-[78vh] rounded-xl bg-white object-contain', p.shots || p.local ? 'w-full' : 'mx-auto')} />
+            {!(p.shots || p.local) && <p className="text-center text-xs text-muted-foreground">This delivery was made with an older version and only has a small, low-resolution sample. Ask for changes to get a sharp page preview.</p>}
             <div className="flex items-center justify-between text-sm">
               <Button variant="ghost" size="sm" disabled={big === 0} onClick={() => setBig(big - 1)}>← Previous</Button>
               <span className="text-muted-foreground">{p.kind === 'pdf' ? `Page ${big + 1} of ${total}` : 'Watermarked sample'}{imgs[big].ok ? ' · matches the signed hash' : ''}</span>

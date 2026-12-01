@@ -4,6 +4,7 @@ import { WalletProvider } from './lib/wallet-context.jsx';
 import { useHashRoute } from './lib/router.js';
 import { Navbar } from './components/Navbar.jsx';
 import { Footer } from './components/Footer.jsx';
+import { UpdateBanner } from './components/UpdateBanner.jsx';
 import Landing from './pages/Landing.jsx';
 import { lazy, Suspense } from 'react';
 const AppHome = lazy(() => import('./pages/AppHome.jsx'));
@@ -33,6 +34,7 @@ function Routes() {
         <div className="absolute -top-40 right-[-10%] h-[620px] w-[620px] rounded-full bg-gold-500/[0.09] blur-[120px]" />
         <div className="absolute top-[40%] left-[-15%] h-[520px] w-[520px] rounded-full bg-violet-500/[0.07] blur-[120px]" />
       </div>
+      <UpdateBanner />
       <Navbar app={app} path={path} />
       <main><Suspense fallback={<div className="grid place-items-center py-40"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gold-500/30 border-t-gold-500" /></div>}>{page}</Suspense></main>
       <Footer />

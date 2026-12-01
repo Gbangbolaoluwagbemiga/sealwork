@@ -4,7 +4,7 @@
 import { keccak256 } from 'viem';
 
 const TEXT = /\.(md|txt|json|csv|js|jsx|ts|tsx|py|sol|html|css|yaml|yml|toml)$/i;
-const SHOT_PX = 1100, SHOT_Q = 0.72;
+const SHOT_PX = 1600, SHOT_Q = 0.82;   // sharp enough to read and judge, watermarked so it can’t replace the file
 export const MAX_PREVIEW = 24 * 1024;
 export const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 

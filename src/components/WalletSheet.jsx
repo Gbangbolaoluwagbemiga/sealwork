@@ -72,6 +72,8 @@ const PHASE = { prepare: 'Opening a post-quantum EVM window…', wallet: 'Confir
 /** a small pill that says what the current transaction is waiting for */
 export function TxStatus() {
   const [p, setP] = useState(null);
+  const [sec, setSec] = useState(0);
+  useEffect(() => { if (!p) return; setSec(0); const t0 = Date.now(); const i = setInterval(() => setSec(Math.floor((Date.now() - t0) / 1000)), 1000); return () => clearInterval(i); }, [p?.phase]);
   useEffect(() => {
     let t;
     const on = (e) => { clearTimeout(t); if (e.detail.phase === 'done') t = setTimeout(() => setP(null), 300); else setP(e.detail); };
@@ -85,6 +87,8 @@ export function TxStatus() {
           <div className="flex items-center gap-2.5 rounded-full border border-gold-500/30 bg-[#16181f]/95 px-4 py-2.5 text-sm shadow-[0_20px_60px_rgba(0,0,0,.55)] backdrop-blur">
             <Loader2 className="h-4 w-4 animate-spin text-gold-400" />
             <span className="font-medium">{PHASE[p.phase]}</span>
+            {sec > 2 && <span className="font-mono text-xs text-muted-foreground">{sec}s</span>}
+            {p.phase === 'wallet' && sec > 8 && <span className="text-xs text-muted-foreground">· popup not showing? click the QoreX icon</span>}
             {p.hash && <a href={`https://explore.qore.network/tx/${p.hash}`} target="_blank" rel="noreferrer" className="font-mono text-xs text-gold-300 hover:underline">{p.hash.slice(0, 10)}…</a>}
           </div>
         </motion.div>
