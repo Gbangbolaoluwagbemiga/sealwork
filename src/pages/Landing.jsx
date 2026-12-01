@@ -12,7 +12,15 @@ import { go } from '@/lib/router.js';
 
 const fade = { initial: { opacity: 0, y: 24 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-80px' }, transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] } };
 
-export default function Landing() {
+const PAGES = {
+  how: { keys: ['how', 'harvest', 'cta'], title: 'How it works', blurb: 'Two key halves, one atomic payment. Follow a delivery from sealed to paid, then watch a harvest attack fail on real chain data.' },
+  security: { keys: ['security', 'primitives', 'compare', 'cta'], title: 'Security', blurb: 'Every attack below was sent to the deployed contract and refused. Here is what protects the work, and what it is built on.' },
+  faq: { keys: ['faq', 'cta'], title: 'Questions', blurb: 'How the client judges sealed work, who you trust in a dispute, and what happens when someone goes silent.' },
+};
+
+export default function Landing({ page }) {
+  const cfg = PAGES[page];
+  const show = (k) => !cfg || cfg.keys.includes(k);
   const { connect, qorex, connecting } = useWallet();
   const [jobs, setJobs] = useState(null);
   useEffect(() => { read('jobCount').then((n) => setJobs(Number(n))).catch(() => {}); }, []);
@@ -20,7 +28,21 @@ export default function Landing() {
 
   return (
     <>
+      {cfg && (
+        <section className="relative overflow-hidden border-b border-white/[0.06]">
+          <div className="grid-bg pointer-events-none absolute inset-0 -z-10 opacity-70" />
+          <div className="container py-16 sm:py-20">
+            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="max-w-2xl">
+              <a href="#/" className="text-sm text-muted-foreground hover:text-foreground">Sealwork</a><span className="mx-2 text-muted-foreground">/</span><span className="text-sm text-gold-400">{cfg.title}</span>
+              <h1 className="mt-4 font-display text-5xl font-semibold tracking-tight sm:text-6xl">{cfg.title}</h1>
+              <p className="mt-4 text-lg leading-relaxed text-muted-foreground">{cfg.blurb}</p>
+            </motion.div>
+          </div>
+        </section>
+      )}
+      <div className={cfg ? 'subpage' : undefined}>
       {/* HERO */}
+      {show('hero') && (
       <section className="relative">
         <div className="grid-bg pointer-events-none absolute inset-0 -z-10" />
         <div className="container grid items-center gap-12 pb-16 pt-14 lg:grid-cols-[1.1fr_1fr] lg:pt-24">
@@ -56,8 +78,10 @@ export default function Landing() {
           </motion.div>
         </div>
       </section>
+      )}
 
       {/* PROBLEM */}
+      {show('problem') && (
       <section className="container py-20">
         <motion.div {...fade} className="max-w-2xl">
           <Badge variant="outline">The trust gap</Badge>
@@ -80,8 +104,10 @@ export default function Landing() {
           ))}
         </div>
       </section>
+      )}
 
       {/* HOW */}
+      {show('how') && (
       <section id="how" className="relative py-20">
         <div className="container">
           <motion.div {...fade} className="mx-auto max-w-2xl text-center">
@@ -111,11 +137,15 @@ export default function Landing() {
           </div>
         </div>
       </section>
+      )}
 
       {/* HARVEST */}
+      {show('harvest') && (
       <HarvestDemo />
+      )}
 
       {/* SECURITY */}
+      {show('security') && (
       <section id="security" className="container py-20">
         <motion.div {...fade} className="max-w-2xl">
           <Badge variant="red">Try to break it</Badge>
@@ -145,8 +175,10 @@ export default function Landing() {
           Full run with transaction links: <a className="text-gold-400 hover:underline" href="https://github.com/Gbangbolaoluwagbemiga/sealwork/blob/main/e2e-report.md" target="_blank" rel="noreferrer">e2e-report.md</a> · contract <a className="hex text-gold-400 hover:underline" href={addrUrl(ADDRESS)} target="_blank" rel="noreferrer">{short(ADDRESS)}</a>
         </motion.div>
       </section>
+      )}
 
       {/* PRIMITIVES */}
+      {show('primitives') && (
       <section className="container py-20">
         <motion.div {...fade} className="mx-auto max-w-2xl text-center">
           <Badge variant="violet">Under the hood</Badge>
@@ -171,8 +203,10 @@ export default function Landing() {
           ))}
         </div>
       </section>
+      )}
 
       {/* COMPARISON */}
+      {show('compare') && (
       <section className="container py-20">
         <motion.div {...fade} className="max-w-2xl">
           <Badge variant="jade">Why Sealwork</Badge>
@@ -201,11 +235,13 @@ export default function Landing() {
           </table>
         </motion.div>
       </section>
+      )}
 
       {/* FAQ */}
+      {show('faq') && (
       <section id="faq" className="container max-w-3xl py-20">
-        <motion.h2 {...fade} className="font-display text-4xl font-semibold tracking-tight">Questions</motion.h2>
-        <Accordion type="single" collapsible className="mt-8">
+        {!cfg && <motion.h2 {...fade} className="font-display text-4xl font-semibold tracking-tight">Questions</motion.h2>}
+        <Accordion type="single" collapsible className={cfg ? '' : 'mt-8'}>
           {[
             ['What stops the freelancer revealing a wrong K2?', 'The contract only pays if keccak256(K2) matches the commitment made at delivery. A guessed or wrong key is refused with WrongKey, which we tested on the live network.'],
             ['How can the client judge work they can’t open?', 'Each delivery carries a public preview the freelancer signs with the receipt: a small watermarked thumbnail, or the first lines of text, plus the file name, size and a note. Enough to judge it, not enough to use it. When the work unlocks, the app checks it against that signed preview.'],
@@ -221,8 +257,10 @@ export default function Landing() {
           ))}
         </Accordion>
       </section>
+      )}
 
       {/* CTA */}
+      {show('cta') && (
       <section className="container py-16">
         <motion.div {...fade}>
           <Card className="glow relative overflow-hidden p-10 text-center sm:p-16">
@@ -238,6 +276,8 @@ export default function Landing() {
           </Card>
         </motion.div>
       </section>
+      )}
+      </div>
     </>
   );
 }

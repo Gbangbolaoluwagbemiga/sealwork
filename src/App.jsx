@@ -16,6 +16,7 @@ function Routes() {
   const app = path.startsWith('/app') || path.startsWith('/job') || path.startsWith('/new');
   let page;
   if (path.startsWith('/proof')) page = <Proof />;
+  else if (['/how-it-works', '/security', '/faq'].includes(path)) page = <Landing key={path} page={{ '/how-it-works': 'how', '/security': 'security', '/faq': 'faq' }[path]} />;
   else if (path.startsWith('/job/')) page = <JobPage id={path.split('/')[2]} />;
   else if (path.startsWith('/new')) page = <NewJob />;
   else if (path.startsWith('/app')) page = <AppHome />;
@@ -26,7 +27,7 @@ function Routes() {
         <div className="absolute -top-40 right-[-10%] h-[620px] w-[620px] rounded-full bg-gold-500/[0.09] blur-[120px]" />
         <div className="absolute top-[40%] left-[-15%] h-[520px] w-[520px] rounded-full bg-violet-500/[0.07] blur-[120px]" />
       </div>
-      <Navbar app={app} />
+      <Navbar app={app} path={path} />
       <main><Suspense fallback={<div className="grid place-items-center py-40"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gold-500/30 border-t-gold-500" /></div>}>{page}</Suspense></main>
       <Footer />
     </div>

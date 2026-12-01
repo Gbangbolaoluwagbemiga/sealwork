@@ -1,5 +1,6 @@
-import { motion } from 'framer-motion';
-import { LogOut, Wallet } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { LogOut, Menu, Wallet, X } from 'lucide-react';
 import { Logo } from './Logo.jsx';
 import { Button } from './ui/button.jsx';
 import { useWallet } from '@/lib/wallet-context.jsx';
@@ -7,24 +8,30 @@ import { short } from '@/lib/lite.js';
 import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
 
+const LINKS = [['/how-it-works', 'How it works'], ['/security', 'Security'], ['/proof', 'Live proof'], ['/faq', 'FAQ']];
 const ROLE_SHORT = { client: 'Ada', freelancer: 'Tunde', arbiter: 'Ngozi' };
 
-export function Navbar({ app }) {
+export function Navbar({ app, path }) {
   const { W, connect, disconnect, connecting } = useWallet();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [path]);
   return (
     <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-background/70 backdrop-blur-xl">
       <div className="container flex h-16 items-center gap-4">
         <Logo />
         <span className="hidden rounded-full border border-white/10 px-2.5 py-0.5 text-[11px] text-muted-foreground sm:inline">QoreChain testnet</span>
         {!app && (
-          <nav className="ml-6 hidden items-center gap-6 text-sm text-muted-foreground md:flex">
-            <a href="#how" className="hover:text-foreground">How it works</a>
-            <a href="#security" className="hover:text-foreground">Security</a>
-            <a href="#/proof" className="hover:text-foreground">Live proof</a>
-            <a href="#faq" className="hover:text-foreground">FAQ</a>
+          <nav className="ml-6 hidden items-center gap-1 text-sm md:flex">
+            {LINKS.map(([to, label]) => (
+              <a key={to} href={`#${to}`} className={cn('relative rounded-lg px-3 py-1.5 transition', path === to ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+                {path === to && <motion.span layoutId="nav-pill" className="absolute inset-0 -z-10 rounded-lg bg-white/[0.06]" transition={{ type: 'spring', stiffness: 500, damping: 35 }} />}
+                {label}
+              </a>
+            ))}
           </nav>
         )}
         <div className="ml-auto flex items-center gap-2">
+          {!app && <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X /> : <Menu />}</Button>}
           {W?.kind === 'demo' && (
             <div className="relative flex rounded-xl border border-white/10 bg-black/30 p-1">
               {Object.keys(ROLE_SHORT).map((r) => (
@@ -45,6 +52,15 @@ export function Navbar({ app }) {
           )}
         </div>
       </div>
+      <AnimatePresence>
+        {open && !app && (
+          <motion.nav initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-white/[0.06] md:hidden">
+            <div className="container flex flex-col py-2">
+              {LINKS.map(([to, label]) => <a key={to} href={`#${to}`} className={cn('rounded-lg px-3 py-3 text-sm', path === to ? 'bg-white/[0.06] text-foreground' : 'text-muted-foreground')}>{label}</a>)}
+            </div>
+          </motion.nav>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

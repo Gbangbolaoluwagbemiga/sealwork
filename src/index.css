@@ -29,3 +29,6 @@
   .shimmer-text { background: linear-gradient(90deg, rgba(255,255,255,.55) 0%, #fff 50%, rgba(255,255,255,.55) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 3s linear infinite; }
   .hex { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
 }
+
+/* routed sub-pages (How it works, Security, FAQ): the page header already introduces the first section */
+.subpage > section:first-child { padding-top: 2.5rem; }
