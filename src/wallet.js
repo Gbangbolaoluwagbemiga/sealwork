@@ -64,14 +64,27 @@ export async function connectQoreX(onStep = () => {}, { silent = false } = {}) {
   onStep('Switching QoreX to the QoreChain testnet…');
   if (!silent) { try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ } }
   const wc = createWalletClient({ chain: qore, transport: custom(evmProvider), account: evm });
+  // after a silent reconnect the site-connection step was skipped; QoreX then holds requests without a popup.
+  // Run it (it may show a popup) right before the first signature or transaction.
+  let ready = !silent;
+  const ensureReady = async () => {
+    if (ready) return;
+    await waitFor(q.native.enable(CHAIN_ID), 60000, 'connection').catch(() => {});
+    try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ }
+    ready = true;
+  };
+  // a request QoreX never answers must not freeze the page
+  const answer = (promise, what) => waitFor(promise, 120000, what);
   return {
     kind: 'qorex', name: key?.name || 'QoreX', evm, qor, twin, mismatch, evmQor,
-    async signPq(text) { return pqSignatureOf(await q.native.signArbitrary(CHAIN_ID, qor, text)); },
-    async sealSecret() { return classicalOf(await q.native.signArbitrary(CHAIN_ID, qor, SEAL_KEY_MESSAGE)); },
+    async signPq(text) { await ensureReady(); txStatus('wallet'); try { return pqSignatureOf(await answer(q.native.signArbitrary(CHAIN_ID, qor, text), 'signature')); } finally { txStatus('done'); } },
+    async sealSecret() { await ensureReady(); return classicalOf(await answer(q.native.signArbitrary(CHAIN_ID, qor, SEAL_KEY_MESSAGE), 'signature')); },
     async send(tx) {
       let hash;
+      await ensureReady();
       txStatus('wallet');
-      try { hash = await wc.sendTransaction({ ...tx, account: evm }); } catch (e) {
+      try { hash = await answer(wc.sendTransaction({ ...tx, account: evm }), 'transaction'); } catch (e) {
+        if (/didn’t answer/.test(e.message || '')) { txStatus('done'); throw e; }
         txStatus('done');
         const code = e.code ?? e.cause?.code;
         if (code !== 4100 && !/not been authorized/i.test(e.message || '')) {
