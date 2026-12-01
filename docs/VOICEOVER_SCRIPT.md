@@ -27,10 +27,11 @@ Each scene stretches to fit your line, so you don't need to match the timings ex
 | L08 | Tunde signs and applies (two wallet prompts) | He applies by signing the brief and the arbiter with his post-quantum key. The contract verifies that signature on chain. | 6.9s |
 | L09 | Ada's window: Refresh, Assign, approve | Back in Ada's window, she reviews the applicants, and assigns Tunde. | 4.4s |
 | L10 | Tunde's window: drop the file, seal, sign and approve | In Tunde's window, he delivers. His browser seals the files with ML-KEM encryption, attaches a watermarked preview, and signs the receipt. | 8.9s |
-| L11 | Preview, AI check, still locked | Ada judges the signed preview, and asks the AI to check it against her brief. But the file itself stays locked. She can't take the work without paying. | 9.0s |
-| L12 | Ada accepts and approves | She's happy, so she accepts. She could also ask for changes, or open a dispute. | 5.7s |
+| L11 | Ada opens the signed preview full size | Ada opens the preview Tunde signed. She can zoom right in, and every image is checked against the hash in his post-quantum receipt. | 7.6s |
+| L11b | AI check, then "Why is it locked?" | She asks the AI to check it against her brief. It points out what to verify, but the decision is hers. And the file itself stays locked: she can't take the work without paying. | 8.6s |
+| L12 | Points at Dispute / Ask for changes, then accepts | She likes what she sees, so she accepts. If she didn't, she could ask for changes, or open a dispute. | 7.1s |
 | L13 | Tunde claims and approves | Tunde claims his payment by revealing the second half of the key, in the same transaction that unlocks the work. | 6.2s |
-| L14 | Ada opens the file | And Ada's files open, matching the preview Tunde signed. | 3.5s |
+| L14 | Unlocked window: match check, the file, Download | And Ada's files open. Her browser joins the two key halves, checks the file matches the preview Tunde signed, same name, same size, and she downloads the real work. | 10.9s |
 | L15 | Q-Day attacks, all refused | And on Q-Day? We assume classical keys are broken, and attack the live contract: forged deliveries, forged rulings, a replayed signature, a harvested file. Every attack is refused. | 12.8s |
 | L16 | Closing card | Sealwork. Fair, quantum-safe payment for digital work. Get paid the moment they unlock it. Thank you for watching. | 7.6s |
 

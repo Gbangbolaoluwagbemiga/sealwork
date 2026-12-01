@@ -51,10 +51,10 @@ D = Director()
 class Win:
     def __init__(self, browser, name, viewport, zoom=None):
         self.name = name; self.scenes = {}; self.pulses = []
-        self.ctx = browser.new_context(viewport=viewport, device_scale_factor=1, record_video_dir=f'{B}/{name}', record_video_size=viewport)
+        self.ctx = browser.new_context(viewport=viewport, device_scale_factor=1, record_video_dir=f'{B}/{name}', record_video_size=viewport, accept_downloads=True)
         self.ctx.add_init_script(INIT)
         if zoom: self.ctx.add_init_script(f"document.addEventListener('DOMContentLoaded', () => {{ document.documentElement.style.zoom = '{zoom}'; }})")
-        self.p = self.ctx.new_page(); self.t0 = time.time(); self.stale = set(); self.mx, self.my = viewport['width'] * 0.62, viewport['height'] * 0.55
+        self.p = self.ctx.new_page(); self.p.set_default_timeout(30000); self.t0 = time.time(); self.stale = set(); self.mx, self.my = viewport['width'] * 0.62, viewport['height'] * 0.55
     def now(self): return time.time() - self.t0
     def pulse(self):
         self.p.evaluate("(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:6px;height:6px;background:#ff00ff;z-index:2147483647;pointer-events:none'; document.documentElement.appendChild(d); setTimeout(() => d.remove(), 450); })()")
@@ -158,28 +158,40 @@ with sync_playwright() as pw:
         with T.p.expect_file_chooser() as fc: T.click('text=Drop the work here', scroll=False)
         fc.value.set_files(ASSET); T.p.wait_for_selector('text=What the client sees before paying'); time.sleep(1)
         T.reveal('text=What the client sees before paying', 'start'); time.sleep(1.4)
-        T.type('textarea', 'Logo lockup and palette. SVG, PNG and palette PDF inside.', 34)
+        T.type('textarea', 'Three logo concepts and the final logo in AI, EPS, SVG, PNG and JPG, plus the palette PDF with HEX, RGB and CMYK values.', 34)
         T.mark(); T.click('[data-act=seal]'); T.approve(2.0); T.approve(1.4); T.toast('Delivered, sealed'); time.sleep(1.2)
 
         D.scene('L11', A); A.click('button:has-text("Refresh")'); A.p.wait_for_selector('text=Preview signed by the freelancer', timeout=60000); time.sleep(0.6)
-        A.reveal('text=Preview signed by the freelancer', 'start'); time.sleep(1.6)
-        A.click('[data-act=preview-check]'); A.cut_wait(lambda: A.p.locator('text=Advisory only').count() > 0 or A.p.locator('text=unavailable').count() > 0, 90); time.sleep(1.2)
-        A.reveal('text=Advisory only'); time.sleep(1.4)
-        A.click('button:has-text("Try to open it now")'); time.sleep(2.6)
+        A.reveal('text=Preview signed by the freelancer', 'start'); A.cut_wait(lambda: A.p.locator('[data-act=preview-shot] >> text=signed').count() > 0, 60); time.sleep(1.2)
+        A.click('[data-act=preview-shot]'); time.sleep(1.2)
+        try: A.point('text=matches the signed hash', scroll=False)
+        except Exception: pass
+        time.sleep(2.6); A.p.keyboard.press('Escape'); time.sleep(0.8)
 
-        D.scene('L12', A); A.mark(); A.click('main button:has-text("Accept")'); A.approve(1.3); A.toast('Accepted'); time.sleep(1)
+        D.scene('L11b', A); A.click('[data-act=preview-check]'); A.cut_wait(lambda: A.p.locator('text=Advisory only').count() > 0 or A.p.locator('text=unavailable').count() > 0, 90); time.sleep(1.2)
+        A.reveal('text=Advisory only'); time.sleep(2.2)
+        A.click('main button:has-text("Why is it locked?")'); time.sleep(3.0)
+
+        D.scene('L12', A); A.reveal('main button:has-text("Accept")'); time.sleep(0.4)
+        A.point('main button:has-text("Dispute")', scroll=False); time.sleep(0.7); A.point('main button:has-text("Ask for changes")', scroll=False); time.sleep(0.7)
+        A.mark(); A.click('main button:has-text("Accept")', scroll=False); A.approve(1.3); A.toast('Accepted'); time.sleep(1)
 
         D.scene('L13', T); T.click('button:has-text("Refresh")'); T.p.wait_for_selector('button:has-text("and unlock the work")', timeout=60000); time.sleep(0.6)
         T.mark(); T.click('button:has-text("and unlock the work")'); T.approve(1.4); T.toast(r'Paid'); time.sleep(1.2)
 
         D.scene('L14', A); A.click('button:has-text("Refresh")'); A.p.wait_for_selector('button:has-text("Open the delivered work")', timeout=60000); time.sleep(0.6)
-        A.click('button:has-text("Open the delivered work")'); A.cut_wait(lambda: A.p.locator('text=Unlocked').count() > 0, 60); time.sleep(2.2)
+        A.click('button:has-text("Open the delivered work")'); A.cut_wait(lambda: A.p.locator('text=Unlocked').count() > 0, 60); time.sleep(1.6)
+        A.point('text=Matches the preview the freelancer signed', scroll=False); time.sleep(1.8)
+        A.point('[role=dialog] img', scroll=False); time.sleep(2.0)
+        A.click('[role=dialog] a[download]', scroll=False); time.sleep(2.0)
 
         D.scene('L15', A); A.p.keyboard.press('Escape'); time.sleep(0.6)
         A.click('header a:has-text("Q-Day test")', scroll=False); A.p.wait_for_selector('[data-act=qday-run]'); time.sleep(1.2)
         A.click('[data-act=qday-run]'); A.cut_wait(lambda: A.p.locator('text=Refused').count() >= 2, 90, head=1.2, tail=0.4); A.scroll(320, 1.4)
         A.cut_wait(lambda: A.p.locator('text=Refused').count() >= 5, 90, head=0.6, tail=0.6); A.scroll(380, 1.4); A.scroll(380, 1.4)
         D.end(); A.pulse()
+    except BaseException:
+        import traceback; traceback.print_exc(); sys.stdout.flush(); raise
     finally:
         A.close()
         if T: T.pulse(); T.close()

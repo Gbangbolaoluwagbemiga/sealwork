@@ -70,13 +70,19 @@
       "id": "L11",
       "who": "Ada · client",
       "win": "ada",
-      "text": "Ada judges the signed preview, and asks the AI to check it against her brief. But the file itself stays locked. She can't take the work without paying."
+      "text": "Ada opens the preview Tunde signed. She can zoom right in, and every image is checked against the hash in his post-quantum receipt."
+    },
+    {
+      "id": "L11b",
+      "who": "Ada · client",
+      "win": "ada",
+      "text": "She asks the AI to check it against her brief. It points out what to verify, but the decision is hers. And the file itself stays locked: she can't take the work without paying."
     },
     {
       "id": "L12",
       "who": "Ada · client",
       "win": "ada",
-      "text": "She's happy, so she accepts. She could also ask for changes, or open a dispute."
+      "text": "She likes what she sees, so she accepts. If she didn't, she could ask for changes, or open a dispute."
     },
     {
       "id": "L13",
@@ -88,7 +94,7 @@
       "id": "L14",
       "who": "Ada · client",
       "win": "ada",
-      "text": "And Ada's files open, matching the preview Tunde signed."
+      "text": "And Ada's files open. Her browser joins the two key halves, checks the file matches the preview Tunde signed, same name, same size, and she downloads the real work."
     },
     {
       "id": "L15",
