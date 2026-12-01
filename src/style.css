@@ -44,7 +44,7 @@ h2 { font: 600 22px Fraunces, serif; margin: 0 0 10px; } h3 { margin: 0; font-si
 .jobs { display: grid; gap: 10px; }
 .job { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; color: var(--text); text-decoration: none; } .job:hover { border-color: #3a4252; }
 .job > div:first-child { display: flex; justify-content: space-between; gap: 10px; } .meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
-.role { font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); text-transform: capitalize; }
+.role { font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .role.client { color: var(--blue); border-color: #23405f; } .role.freelancer { color: var(--accent2); border-color: #4a3c17; } .role.arbiter { color: #c9a0ff; border-color: #3d2c5c; }
 .empty, .loading { color: var(--muted); padding: 30px 0; text-align: center; }
 .form label { display: block; margin: 12px 0; font-size: 13px; color: var(--muted); }

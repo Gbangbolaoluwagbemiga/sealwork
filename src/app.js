@@ -261,7 +261,7 @@ async function jobView(id) {
   app.innerHTML = `
   <a href="#/jobs" class="back">← Jobs</a>
   <div class="card job-head">
-    <div class="row-head"><h2>${h(c?.title || `Job #${id}`)}</h2><span class="role ${role}">you are the ${role}</span></div>
+    <div class="row-head"><h2>${h(c?.title || `Job #${id}`)}</h2><span class="role ${role}">You are the ${role}</span></div>
     <div class="parties"><div><span class="lbl">Client</span><code>${short(client)}</code></div><div><span class="lbl">Freelancer</span><code>${short(freelancer)}</code></div><div><span class="lbl">Arbiter</span><code>${short(arbiter)}</code></div><div><span class="lbl">Review window</span>${Number(review) >= 86400 ? `${Number(review) / 86400} days` : `${Number(review) / 60} min`}</div></div>
     ${LS.get(`sw-brief-${id}`) ? `<p class="brief">${h(LS.get(`sw-brief-${id}`))}</p>` : ''}
   </div>
@@ -287,7 +287,7 @@ function milestoneCard(id, i, m, evs, { role, review, now, token }) {
   if (st === 'Delivered' && role === 'client' && last) acts.push(`<button class="btn ghost" data-act="peek" data-m="${i}">Try to open it now</button>`);
   return `<div class="card ms st-${st.toLowerCase()}">
     <div class="row-head"><h3>Milestone ${i + 1} · ${money(token, m.amount)}</h3><span class="state">${st}${st === 'Delivered' ? (left > 0 ? ` · review <span data-deadline="${reviewEnds}">${fmtLeft(left)}</span> left` : ' · review over') : ''}</span></div>
-    ${stepper(st)}
+    ${stepper(st, evs)}
     ${last ? proof(last, m) : `<p class="hint">Due ${new Date(Number(m.dueBy) * 1000).toLocaleString()}</p>`}
     <div class="acts">${acts.join('')}</div>
     <div class="out" id="out-${i}"></div>
@@ -295,8 +295,8 @@ function milestoneCard(id, i, m, evs, { role, review, now, token }) {
   </div>`;
 }
 
-function stepper(st) {
-  const disputed = ['Disputed', 'Ruled'].includes(st) || (st === 'Refunded');
+function stepper(st, evs = []) {
+  const disputed = ['Disputed', 'Ruled'].includes(st) || evs.some((e) => e.name === 'Disputed') || (st === 'Refunded' && !evs.length);
   const steps = ['Funded', 'Delivered, sealed', disputed ? 'Arbiter' : 'Accepted', st === 'Refunded' ? 'Refunded' : 'Paid & unlocked'];
   const at = { Open: 0, Delivered: 1, Accepted: 2, Disputed: 2, Ruled: 2, Paid: 4, Refunded: 4 }[st] ?? 0;
   return `<ol class="stepper">${steps.map((t, k) => `<li class="${k < at ? 'done' : k === at ? 'now' : ''}${disputed && k === 2 ? ' warn' : ''}"><span></span>${t}</li>`).join('')}</ol>`;
