@@ -15,11 +15,34 @@ Sealwork was built in one session on 1 December 2026 by Gbangbola Oluwagbemiga w
    - the QoreChain helpers: PQC and KEM registration, scoped EVM windows, and ML-DSA message signing in the exact `qorechain-msg-v1` format QoreX uses
    - the web app
    - the live end-to-end script
-5. **Verification on the real network.** The agent deployed to the testnet and replayed the whole story, including eight attacks the contract must refuse. It then drove the real web app through every flow as all three personas in a headless browser. Each failure was fixed and re-run:
+5. **Verification on the real network.** The agent deployed to the testnet and replayed the whole story, including the attacks the contract must refuse (fourteen in the latest run). It then drove the real web app through every flow as all three personas in a headless browser. Each failure was fixed and re-run:
    - a key-type mismatch in registration
    - gas limits for hybrid-signed transactions
    - a fee reservation that drained an account
    - a stepper that mislabelled a disputed milestone
+
+6. **Iterating on judging feedback.** The human brought in outside reviews of the project. The agent then added, redeploying and re-running the e2e each time:
+   - signed public previews;
+   - an arbiter deadline so funds can't get stuck;
+   - QoreSign checks in the browser;
+   - the job board with ML-DSA-signed applications;
+   - the arbiter registry;
+   - CI and `npm run evidence`.
+
+## AI inside the product
+
+Sealwork also uses AI at run time, in two optional, advisory helpers served by `api/ai.js`, a Vercel serverless function. The model is Groq `openai/gpt-oss-120b`, and the key lives only in the server environment as `GROQ_API_KEY`.
+
+| Helper | What it sees | What it returns |
+|---|---|---|
+| **Brief Autopilot** (New job page) | The client's rough request and optional budget, typed into the form | A suggested title, acceptance criteria and milestones (share of budget, days), plus clarifying tips |
+| **Preview check** (job page, client only) | The job's public brief and the delivery's public, signed preview: file name, type, size, note and first lines of text | An advisory verdict (consistent, unclear or concerns) with things to check once the work unlocks |
+
+Limits, by design:
+
+- **Public data only.** The AI never sees sealed files, key halves, encryption keys or signing keys. Those stay in the browser and on chain, encrypted.
+- **It advises, people decide.** The AI cannot sign, accept, pay, refund, assign or rule. Every action that moves funds is a transaction the user signs with their own keys, and every promise carries an ML-DSA-87 signature the contract verifies.
+- **It degrades gracefully.** With no key configured, the helpers report that they are unavailable and the rest of the app works unchanged.
 
 ## What the human did
 
@@ -37,5 +60,7 @@ Most of the code and text in this repository came from the agent, reviewed by th
 - `scripts/`
 - `tests/`
 - `README.md`
+- `api/`
+- `.github/workflows/`
 
 Every claim in the README links to a testnet transaction or to a test in this repository.

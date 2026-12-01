@@ -10,12 +10,14 @@ const AppHome = lazy(() => import('./pages/AppHome.jsx'));
 const NewJob = lazy(() => import('./pages/NewJob.jsx'));
 const JobPage = lazy(() => import('./pages/Job.jsx'));
 const Proof = lazy(() => import('./pages/Proof.jsx'));
+const Board = lazy(() => import('./pages/Board.jsx'));
 
 function Routes() {
   const path = useHashRoute();
   const app = path.startsWith('/app') || path.startsWith('/job') || path.startsWith('/new');
   let page;
   if (path.startsWith('/proof')) page = <Proof />;
+  else if (path.startsWith('/board')) page = <Board />;
   else if (['/how-it-works', '/security', '/faq'].includes(path)) page = <Landing key={path} page={{ '/how-it-works': 'how', '/security': 'security', '/faq': 'faq' }[path]} />;
   else if (path.startsWith('/job/')) page = <JobPage id={path.split('/')[2]} />;
   else if (path.startsWith('/new')) page = <NewJob />;

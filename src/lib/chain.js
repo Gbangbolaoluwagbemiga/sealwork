@@ -37,21 +37,48 @@ export async function recipientOf(addr) {
   return C.recipientFromBytes(last.args.recipient);
 }
 
+/** titles carry the public brief after a blank line; the brief is checked against the terms hash stored at creation */
+export function splitTitle(raw, terms) {
+  const i = raw.indexOf('\n\n');
+  const title = i < 0 ? raw : raw.slice(0, i);
+  const brief = i < 0 ? '' : raw.slice(i + 2);
+  return { title, brief, briefOk: !!brief && !!terms && keccak256(new TextEncoder().encode(brief)) === terms };
+}
+export const isOpenJob = (j) => j.freelancer.toLowerCase() === ZERO;
+
+/** active arbiters from the on-chain registry */
+export async function arbiters() {
+  const [who, names, fees] = await read('arbiters');
+  return who.map((a, i) => ({ address: a, name: names[i], feeBps: Number(fees[i]) }));
+}
+export async function applicants(id) {
+  const [who, pitches] = await read('getApplicants', [BigInt(id)]);
+  return who.map((a, i) => ({ address: a, pitch: pitches[i] }));
+}
+
+export async function openJobs() {
+  const ids = [...(await read('openJobs'))].reverse();
+  return Promise.all(ids.map(async (id) => {
+    const [j, title, ms] = await Promise.all([read('jobs', [id]), read('titles', [id]), read('getMilestones', [id])]);
+    return { id, client: j[0], freelancer: j[1], arbiter: j[2], review: Number(j[3]), terms: j[5], token: j[6], feeBps: Number(j[7]), ...splitTitle(title, j[5]), milestones: ms, total: ms.reduce((a, m) => a + m.amount, 0n) };
+  }));
+}
+
 export async function loadJob(id) {
   const idn = BigInt(id);
   const [job, ms, title, createdBlock] = await Promise.all([read('jobs', [idn]), read('getMilestones', [idn]), read('titles', [idn]), read('createdBlock', [idn])]);
-  const [client, freelancer, arbiter, review, , terms, token] = job;
+  const [client, freelancer, arbiter, review, , terms, token, feeBps] = job;
   const evs = await Promise.all(ms.map((_, i) => milestoneEvents(idn, i)));
   let createdTx = null;
   try { createdTx = (await logsInBlocks([createdBlock])).find((e) => e.name === 'JobCreated' && e.args.id === idn)?.transactionHash ?? null; } catch { /* fine */ }
-  return { id: idn, client, freelancer, arbiter, review: Number(review), terms, token, title, milestones: ms, events: evs, createdTx };
+  return { id: idn, client, freelancer, arbiter, review: Number(review), terms, token, feeBps: Number(feeBps), ...splitTitle(title, terms), milestones: ms, events: evs, createdTx };
 }
 
 export async function jobsOf(addr) {
   const ids = [...new Set(await read('jobsOf', [addr]))].reverse();
   return Promise.all(ids.map(async (id) => {
     const [j, title, ms] = await Promise.all([read('jobs', [id]), read('titles', [id]), read('getMilestones', [id])]);
-    return { id, client: j[0], freelancer: j[1], arbiter: j[2], token: j[6], title, milestones: ms, total: ms.reduce((a, m) => a + m.amount, 0n) };
+    return { id, client: j[0], freelancer: j[1], arbiter: j[2], token: j[6], ...splitTitle(title, j[5]), milestones: ms, total: ms.reduce((a, m) => a + m.amount, 0n) };
   }));
 }
 

@@ -8,7 +8,8 @@ import { short } from '@/lib/lite.js';
 import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
 
-const LINKS = [['/how-it-works', 'How it works'], ['/security', 'Security'], ['/proof', 'Live proof'], ['/faq', 'FAQ']];
+const APP_LINKS = [['/app', 'My jobs'], ['/board', 'Job board'], ['/new', 'Post a job'], ['/proof', 'Live proof']];
+const LINKS = [['/board', 'Job board'], ['/how-it-works', 'How it works'], ['/security', 'Security'], ['/proof', 'Live proof'], ['/faq', 'FAQ']];
 const ROLE_SHORT = { client: 'Ada', freelancer: 'Tunde', arbiter: 'Ngozi' };
 
 export function Navbar({ app, path }) {
@@ -20,7 +21,17 @@ export function Navbar({ app, path }) {
       <div className="container flex h-16 items-center gap-4">
         <Logo />
         <span className="hidden rounded-full border border-white/10 px-2.5 py-0.5 text-[11px] text-muted-foreground sm:inline">QoreChain testnet</span>
-        {!app && (
+        {W && (
+          <nav className="ml-6 hidden items-center gap-1 text-sm md:flex">
+            {APP_LINKS.map(([to, label]) => (
+              <a key={to} href={`#${to}`} className={cn('relative rounded-lg px-3 py-1.5 transition', path === to ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+                {path === to && <motion.span layoutId="nav-pill" className="absolute inset-0 -z-10 rounded-lg bg-white/[0.06]" transition={{ type: 'spring', stiffness: 500, damping: 35 }} />}
+                {label}
+              </a>
+            ))}
+          </nav>
+        )}
+        {!W && (
           <nav className="ml-6 hidden items-center gap-1 text-sm md:flex">
             {LINKS.map(([to, label]) => (
               <a key={to} href={`#${to}`} className={cn('relative rounded-lg px-3 py-1.5 transition', path === to ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
@@ -31,7 +42,7 @@ export function Navbar({ app, path }) {
           </nav>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {!app && <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X /> : <Menu />}</Button>}
+          {(W || !app) && <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X /> : <Menu />}</Button>}
           {W?.kind === 'demo' && (
             <div className="relative flex rounded-xl border border-white/10 bg-black/30 p-1">
               {Object.keys(ROLE_SHORT).map((r) => (
@@ -53,10 +64,10 @@ export function Navbar({ app, path }) {
         </div>
       </div>
       <AnimatePresence>
-        {open && !app && (
+        {open && (W || !app) && (
           <motion.nav initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-white/[0.06] md:hidden">
             <div className="container flex flex-col py-2">
-              {LINKS.map(([to, label]) => <a key={to} href={`#${to}`} className={cn('rounded-lg px-3 py-3 text-sm', path === to ? 'bg-white/[0.06] text-foreground' : 'text-muted-foreground')}>{label}</a>)}
+              {(W ? APP_LINKS : LINKS).map(([to, label]) => <a key={to} href={`#${to}`} className={cn('rounded-lg px-3 py-3 text-sm', path === to ? 'bg-white/[0.06] text-foreground' : 'text-muted-foreground')}>{label}</a>)}
             </div>
           </motion.nav>
         )}

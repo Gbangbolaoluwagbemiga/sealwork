@@ -1,10 +1,12 @@
 {
   "chainId": 9800,
   "network": "qorechain-diana",
-  "Sealwork": "0x67cf7bc4f25f93fea3746acf8a93cfbabd8a8b11",
-  "deployTx": "0xb9d22411b941bb4c29448b7eabd44cf017ed422fb3d199d4e7418196e3210c0f",
-  "block": 11081549,
+  "Sealwork": "0x25909cf7ca5ccbc5c5fb86e5fc15d2ee21ecbee4",
+  "deployTx": "0x7a6de4aa3e75055496e77dd3cf3b1e7a207ec9d3b780c0ecb190da0241a16d81",
+  "block": 11086793,
   "previous": [
+    "0x1e4ce0aced398a9e8aa6a2e6d4558efb95b4672e",
+    "0x67cf7bc4f25f93fea3746acf8a93cfbabd8a8b11",
     "0x75667fd9d2cfa28f403b4dba94d006f219cb7cc7"
   ],
   "demo": {

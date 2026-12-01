@@ -7,7 +7,8 @@
     "test": "node tests/core.test.mjs && cd contracts && forge test",
     "dev": "vite",
     "build": "vite build",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "evidence": "node scripts/evidence.mjs"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,33 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Foundry tests
+        working-directory: contracts
+        run: forge test -vv
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Build contract artifacts for the app
+        working-directory: contracts
+        run: forge build
+      - name: Crypto round trips (ML-KEM-1024 sealing, AES-GCM, signed previews)
+        run: node tests/core.test.mjs
+      - name: Build the web app
+        run: npx vite build
+      - name: Live testnet evidence (read-only)
+        run: npm run evidence
+        continue-on-error: true

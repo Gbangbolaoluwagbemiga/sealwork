@@ -1,14 +1,15 @@
 import { motion } from 'framer-motion';
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, CircleAlert, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Wallet } from 'lucide-react';
+import { ArrowRight, Briefcase, Gavel, CheckCircle2, CircleAlert, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.jsx';
 import { Badge } from '@/components/ui/badge.jsx';
 import { Card } from '@/components/ui/card.jsx';
+import { Input } from '@/components/ui/input.jsx';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs.jsx';
 import { Avatar } from '@/components/Avatar.jsx';
 import { useWallet } from '@/lib/wallet-context.jsx';
-import { bindKey, jobsOf, money, roleIn, short, STATE, txUrl } from '@/lib/chain.js';
+import { ZERO, read, sendTx, bindKey, jobsOf, money, roleIn, short, STATE, txUrl } from '@/lib/chain.js';
 import { go } from '@/lib/router.js';
 
 const PERSONA_CARDS = [
@@ -76,12 +77,14 @@ function Dashboard() {
           <h1 className="mt-1 font-display text-4xl font-semibold tracking-tight">{W.kind === 'demo' ? W.name.split(',')[0] : 'Your workspace'}</h1>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={load}><RefreshCw /> Refresh</Button>
-          <Button onClick={() => go('/new')}><Plus /> New job</Button>
+          <Button variant="ghost" onClick={load}><RefreshCw /> Refresh</Button>
+          <Button variant="secondary" onClick={() => go('/board')}><Briefcase /> Job board</Button>
+          <Button onClick={() => go('/new')}><Plus /> Post a job</Button>
         </div>
       </div>
 
       <IdentityPanel W={W} id={id} onChange={() => refreshIdentity(W)} />
+      {id?.boundOk && id?.ready && <ArbiterCard W={W} />}
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-2xl font-semibold">Jobs</h2>
@@ -92,8 +95,8 @@ function Dashboard() {
         {jobs && shown.length === 0 && (
           <Card className="grid place-items-center p-12 text-center">
             <KeyRound className="h-8 w-8 text-muted-foreground" />
-            <p className="mt-3 text-muted-foreground">No jobs here yet.</p>
-            <Button className="mt-5" onClick={() => go('/new')}><Plus /> Create the first one</Button>
+            <p className="mt-3 text-muted-foreground">No jobs here yet. Post one, or take one from the job board.</p>
+            <div className="mt-5 flex gap-2"><Button onClick={() => go('/new')}><Plus /> Post a job</Button><Button variant="secondary" onClick={() => go('/board')}><Briefcase /> Job board</Button></div>
           </Card>
         )}
         {shown.map((j, i) => {
@@ -106,7 +109,7 @@ function Dashboard() {
                 <Avatar role={r} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{j.title}</span><Badge variant={{ client: 'blue', freelancer: 'default', arbiter: 'violet' }[r] || 'outline'}>{r}</Badge>{act && <Badge variant="jade">Your move</Badge>}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">#{String(j.id)} · client <span className="hex">{short(j.client)}</span> · freelancer <span className="hex">{short(j.freelancer)}</span></div>
+                  <div className="mt-1 text-xs text-muted-foreground">#{String(j.id)} · client <span className="hex">{short(j.client)}</span> · freelancer <span className="hex">{j.freelancer.toLowerCase() === ZERO ? 'open, on the job board' : short(j.freelancer)}</span></div>
                 </div>
                 <div className="flex items-center gap-5">
                   <div className="text-right"><div className="font-semibold">{money(j.token, j.total)}</div><div className="text-xs text-muted-foreground">{done}/{j.milestones.length} milestones settled</div></div>
@@ -152,6 +155,40 @@ function IdentityPanel({ W, id, onChange }) {
           <Row ok={id.inRegistry || id.boundOk} title="QoreChain KEM registry" desc={id.inRegistry ? 'The same key is published in the chain’s KEM registry.' : id.registry?.registered ? 'Your wallet publishes its own key in the registry. Sealwork uses the key bound here, which your wallet signed.' : 'Optional. Personas publish here; QoreX manages your registry entry itself.'} />
         </>
       )}
+    </Card>
+  );
+}
+
+function ArbiterCard({ W }) {
+  const [info, setInfo] = useState(null);
+  const [name, setName] = useState('');
+  const [fee, setFee] = useState('1');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => read('arbiterInfo', [W.evm]).then(([n, f, active]) => { setInfo({ name: n, feeBps: Number(f), active }); if (n) { setName(n); setFee(String(Number(f) / 100)); } }).catch(() => setInfo({})), [W]);
+  useEffect(() => { load(); }, [load]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const bps = Math.round(parseFloat(fee || '0') * 100);
+      if (!name.trim() || bps < 0 || bps > 1000) throw new Error('Give a name and a fee between 0% and 10%.');
+      const rc = await sendTx(W, 'registerArbiter', [name.trim(), bps]);
+      toast.success(info?.active ? 'Arbiter profile updated' : 'You’re in the arbiter registry', { description: 'Clients can now pick you when they create a job.', action: { label: 'View tx', onClick: () => window.open(txUrl(rc.transactionHash)) } });
+      await load();
+    } catch (e) { toast.error('Could not register', { description: e.shortMessage || e.message }); } finally { setBusy(false); }
+  };
+  if (!info) return null;
+  return (
+    <Card className="mt-4 flex flex-col gap-4 p-6 md:flex-row md:items-center">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-violet-400/10 ring-1 ring-violet-400/30"><Gavel className="h-5 w-5 text-violet-300" /></span>
+      <div className="flex-1">
+        <div className="font-semibold">{info.active ? `You arbitrate as “${info.name}” · ${info.feeBps / 100}% fee` : 'Arbitrate on Sealwork'}</div>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Arbiters open disputed work with their ML-KEM key and sign rulings with ML-DSA-87. Your fee is paid only on a milestone you rule on.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={48} placeholder="Display name" className="w-44" />
+        <div className="relative w-24"><Input type="number" min="0" max="10" step="0.5" value={fee} onChange={(e) => setFee(e.target.value)} className="pr-7" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span></div>
+        <Button variant="secondary" onClick={save} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Gavel />} {info.active ? 'Update' : 'Join registry'}</Button>
+      </div>
     </Card>
   );
 }

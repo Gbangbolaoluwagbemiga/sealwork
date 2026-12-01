@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-import { ArrowRight, Ban, Check, FileLock2, Github, Gavel, KeyRound, Lock, PenLine, Radar, ScanLine, ShieldCheck, Sparkles, Terminal, UserX, Wallet, X } from 'lucide-react';
+import { ArrowRight, Ban, Briefcase, Check, FileLock2, Github, Gavel, KeyRound, Lock, PenLine, Radar, ScanLine, ShieldCheck, Sparkles, Terminal, UserX, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button.jsx';
 import { Badge } from '@/components/ui/badge.jsx';
 import { Card } from '@/components/ui/card.jsx';
@@ -21,7 +21,7 @@ const PAGES = {
 export default function Landing({ page }) {
   const cfg = PAGES[page];
   const show = (k) => !cfg || cfg.keys.includes(k);
-  const { connect, qorex, connecting } = useWallet();
+  const { W, connect, qorex, connecting } = useWallet();
   const [jobs, setJobs] = useState(null);
   useEffect(() => { read('jobCount').then((n) => setJobs(Number(n))).catch(() => {}); }, []);
   const start = async (kind) => { try { await connect(kind); go('/app'); } catch { /* toasted */ } };
@@ -60,12 +60,17 @@ export default function Landing({ page }) {
               Sealwork is escrow for digital work. The client can see the delivery but can't open it. The freelancer gets paid by revealing the last piece of the key, in the same transaction that lets the client open it. <span className="text-foreground">Neither side can walk away with both</span>, and the files stay safe from a future quantum computer.
             </motion.p>
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.2 }} className="mt-9 flex flex-wrap items-center gap-3">
+              {W ? (<>
+                <Button size="lg" onClick={() => go('/app')}><Wallet /> Open my workspace</Button>
+                <Button size="lg" variant="secondary" onClick={() => go('/board')}><Briefcase /> Browse open jobs</Button>
+              </>) : (<>
               <Button size="lg" onClick={() => start('client')} disabled={!!connecting}><Sparkles /> Try the live demo</Button>
               {qorex ? (
                 <Button size="lg" variant="secondary" onClick={() => start('qorex')} disabled={!!connecting}><Wallet /> Connect QoreX</Button>
               ) : (
                 <Button size="lg" variant="secondary" asChild><a href="https://docs.qorechain.io/qorex" target="_blank" rel="noreferrer"><Wallet /> Get QoreX</a></Button>
               )}
+              </>)}
             </motion.div>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }} className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-jade-400" /> ML-DSA-87 verified on chain</span>
@@ -269,7 +274,7 @@ export default function Landing({ page }) {
               <h2 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">See it unlock.</h2>
               <p className="mx-auto mt-4 max-w-lg text-muted-foreground">Fund a job as Ada, deliver as Tunde, rule as Ngozi. Every step is a real transaction on QoreChain.</p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
-                <Button size="lg" onClick={() => start('client')}><Sparkles /> Start the demo</Button>
+                {W ? <Button size="lg" onClick={() => go('/board')}><Briefcase /> Browse open jobs</Button> : <Button size="lg" onClick={() => start('client')}><Sparkles /> Start the demo</Button>}
                 <Button size="lg" variant="secondary" asChild><a href="https://github.com/Gbangbolaoluwagbemiga/sealwork" target="_blank" rel="noreferrer"><Github /> Read the code</a></Button>
               </div>
             </div>

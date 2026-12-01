@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, CheckCircle2, Clock, Download, Eye, ExternalLink, FileLock2, FileText, FileUp, Gavel, KeyRound, Loader2, Lock, MessageSquareWarning, PenLine, RefreshCw, ShieldCheck, Unlock, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Briefcase, Check, CheckCircle2, Clock, Download, Eye, ExternalLink, FileLock2, FileText, FileUp, Gavel, KeyRound, Loader2, Lock, MessageSquareWarning, PenLine, RefreshCw, ShieldCheck, Unlock, Undo2, UserCheck, Wand2, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.jsx';
 import { Badge } from '@/components/ui/badge.jsx';
@@ -11,11 +11,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion.jsx';
 import { Avatar } from '@/components/Avatar.jsx';
 import { useWallet } from '@/lib/wallet-context.jsx';
-import { LS, STATE, signChecked, eventsOf, loadJob, money, read, recipientOf, roleIn, sendTx, short, txUrl } from '@/lib/chain.js';
+import { LS, STATE, ZERO, applicants, isOpenJob, signChecked, eventsOf, loadJob, money, read, recipientOf, roleIn, sendTx, short, txUrl } from '@/lib/chain.js';
 import * as C from '@/core.js';
 import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
 import { buildPreview, fmtBytes } from '@/lib/preview.js';
+import { askAI } from '@/lib/ai.js';
 
 const fmtLeft = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`);
 const useNow = () => { const [n, setN] = useState(() => Math.floor(Date.now() / 1000)); useEffect(() => { const t = setInterval(() => setN(Math.floor(Date.now() / 1000)), 1000); return () => clearInterval(t); }, []); return n; };
@@ -32,7 +33,8 @@ export default function JobPage({ id }) {
   if (!job) return <div className="container grid place-items-center py-32 text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin" /><div className="mt-3 text-sm">Reading job #{id} from QoreChain…</div></div>;
 
   const role = roleIn(job, W.evm);
-  const brief = LS.get(`sw-brief-${id}`);
+  const brief = job.brief || LS.get(`sw-brief-${id}`);
+  const open = isOpenJob(job);
   const labels = (() => { try { return JSON.parse(LS.get(`sw-labels-${id}`) || '[]'); } catch { return []; } })();
   const total = job.milestones.reduce((a, m) => a + m.amount, 0n);
   const paid = job.milestones.reduce((a, m, i) => a + (STATE[m.state] === 'Paid' ? m.amount : 0n), 0n);
@@ -49,7 +51,8 @@ export default function JobPage({ id }) {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">Job #{id}</Badge><Badge variant={{ client: 'blue', freelancer: 'default', arbiter: 'violet', viewer: 'outline' }[role]}>You are the {role}</Badge>{job.createdTx && <a href={txUrl(job.createdTx)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">funded <ExternalLink className="h-3 w-3" /></a>}</div>
               <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">{job.title || `Job #${id}`}</h1>
-              {brief && <p className="mt-3 max-w-2xl border-l-2 border-white/10 pl-3 text-sm text-zinc-300">{brief}</p>}
+              {brief && <p className="mt-3 max-w-2xl whitespace-pre-line border-l-2 border-white/10 pl-3 text-sm text-zinc-300">{brief}</p>}
+              {job.briefOk && <div className="mt-2 flex items-center gap-1.5 text-xs text-jade-300"><ShieldCheck className="h-3.5 w-3.5" /> This brief matches the terms hash locked in the contract.</div>}
             </div>
             <div className="shrink-0 text-left md:text-right">
               <div className="text-xs uppercase tracking-widest text-muted-foreground">In escrow</div>
@@ -59,17 +62,68 @@ export default function JobPage({ id }) {
           </div>
           <div className="grid grid-cols-2 gap-px border-t border-white/[0.06] bg-white/[0.04] md:grid-cols-4">
             {[['Client', 'client', job.client], ['Freelancer', 'freelancer', job.freelancer], ['Arbiter', 'arbiter', job.arbiter]].map(([l, r, a]) => (
-              <div key={l} className="flex items-center gap-3 bg-card p-4"><Avatar role={r} size={32} /><div><div className="text-xs text-muted-foreground">{l}</div><div className="hex">{short(a)}</div></div></div>
+              <div key={l} className="flex items-center gap-3 bg-card p-4"><Avatar role={r} size={32} /><div><div className="text-xs text-muted-foreground">{l}</div><div className="hex">{a.toLowerCase() === ZERO ? 'open to anyone' : short(a)}</div></div></div>
             ))}
             <div className="bg-card p-4"><div className="text-xs text-muted-foreground">Review window</div><div className="text-sm font-medium">{job.review >= 86400 ? `${job.review / 86400} days` : `${job.review / 60} minutes`}</div></div>
           </div>
         </Card>
       </motion.div>
 
+      {open && <OpenBanner job={job} role={role} me={me} W={W} reload={load} />}
       <div className="mt-6 space-y-5">
         {job.milestones.map((m, i) => <Milestone key={i} job={job} i={i} m={m} evs={job.events[i]} role={role} label={labels[i]} keys={me?.keys} reload={load} W={W} />)}
       </div>
     </div>
+  );
+}
+
+function OpenBanner({ job, role, me, W, reload }) {
+  const [busy, setBusy] = useState('');
+  const [list, setList] = useState(null);
+  const [pitch, setPitch] = useState('');
+  const loadList = useCallback(() => applicants(job.id).then(setList).catch(() => setList([])), [job.id]);
+  useEffect(() => { loadList(); }, [loadList]);
+  const mine = (list || []).find((a) => a.address.toLowerCase() === W.evm.toLowerCase());
+  const act = async (label, fn) => { setBusy(label); try { await fn(); await loadList(); await reload(); } catch (e) { toast.error('That didn’t go through', { description: e.shortMessage || e.message }); } finally { setBusy(''); } };
+  const done = (t, rc, d) => toast.success(t, { description: d, action: { label: 'View tx', onClick: () => window.open(txUrl(rc.transactionHash)) } });
+  const apply = () => act('Signing the brief and arbiter (ML-DSA-87)…', async () => {
+    if (!me?.boundOk) throw new Error('Bind your Sealwork encryption key first (on My jobs), so the client and arbiter can receive your sealed work.');
+    const sig = await signChecked(W, await read('applyText', [job.id]));
+    setBusy('Sending your application…');
+    done('Applied', await sendTx(W, 'applyFor', [job.id, pitch.trim(), sig]), 'Your ML-DSA-87 signature over the brief and the arbiter was verified on chain.');
+  });
+  const assign = (who) => act('Assigning…', async () => done('Freelancer assigned', await sendTx(W, 'assign', [job.id, who]), 'Deadlines start now. They can deliver whenever they’re ready.'));
+  const cancel = () => act('Cancelling…', async () => done('Cancelled and refunded', await sendTx(W, 'cancelOpen', [job.id])));
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-6">
+      <Card className="border-gold-500/30 bg-gold-500/[0.04] p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gold-500/10 ring-1 ring-gold-500/30"><Briefcase className="h-5 w-5 text-gold-400" /></div>
+          <div className="flex-1">
+            <div className="font-semibold">On the job board · {list ? `${list.length} applicant${list.length === 1 ? '' : 's'}` : '…'}</div>
+            <p className="mt-1 text-sm text-muted-foreground">{role === 'client' ? 'Pick an applicant below. Each one signed your brief and your arbiter with ML-DSA-87. Deadlines start when you assign.' : role === 'arbiter' ? 'You’re the named arbiter. You only step in if there’s a dispute.' : mine ? 'You applied. The client will pick an applicant; if it’s you, this job shows up under My jobs.' : `Applying means signing the brief’s hash and the arbiter (${short(job.arbiter)}${job.feeBps ? `, ${job.feeBps / 100}% fee if they rule` : ''}) with your ML-DSA-87 key. The money is already in escrow.`}</p>
+          </div>
+          {role === 'client' && <Button variant="secondary" onClick={cancel} disabled={!!busy}>{busy === 'Cancelling…' ? <Loader2 className="animate-spin" /> : <Undo2 />} Cancel and refund</Button>}
+        </div>
+        {role === 'viewer' && !mine && (
+          <div className="mt-5 space-y-3">
+            <Textarea value={pitch} onChange={(e) => setPitch(e.target.value)} maxLength={500} className="min-h-[80px]" placeholder="Why you? A line or two about similar work, and when you can deliver." />
+            <Button size="lg" onClick={apply} disabled={!!busy || !pitch.trim()} data-act="apply">{busy ? <><Loader2 className="animate-spin" /> {busy}</> : <><PenLine /> Sign and apply</>}</Button>
+          </div>
+        )}
+        {(role === 'client' || role === 'arbiter') && list && list.length > 0 && (
+          <div className="mt-5 space-y-2">
+            {list.map((a) => (
+              <div key={a.address} className="flex flex-col gap-3 rounded-xl border border-white/[0.08] bg-black/20 p-4 sm:flex-row sm:items-center">
+                <Avatar role="freelancer" size={34} />
+                <div className="min-w-0 flex-1"><div className="hex text-sm">{a.address}</div><p className="mt-1 text-sm text-zinc-300">{a.pitch || <span className="text-muted-foreground">No pitch</span>}</p><div className="mt-1 flex items-center gap-1 text-xs text-jade-300"><ShieldCheck className="h-3.5 w-3.5" /> signed your brief and arbiter with ML-DSA-87</div></div>
+                {role === 'client' && <Button onClick={() => assign(a.address)} disabled={!!busy} data-act="assign"><UserCheck /> Assign</Button>}
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </motion.div>
   );
 }
 
@@ -99,6 +153,7 @@ const EVENT_UI = {
   Ruled: { icon: Gavel, c: 'text-violet-400', t: (a, tok) => `Ruling: ${Number(a.freelancerBps) / 100}% to the freelancer · ML-DSA-87 verified · ${money(tok, a.refunded)} refunded` },
   KeyReleased: { icon: Unlock, c: 'text-jade-400', t: (a, tok) => `Paid ${money(tok, a.paid)} and released K2 ${a.keyPart.slice(0, 10)}…` },
   Refunded: { icon: Undo2, c: 'text-zinc-400', t: (a, tok) => `Refunded ${money(tok, a.amount)}` },
+  ArbiterPaid: { icon: Gavel, c: 'text-violet-400', t: (a, tok) => `Arbiter paid its ${money(tok, a.fee)} fee` },
   ArbiterTimedOut: { icon: Clock, c: 'text-zinc-400', t: (a, tok) => `The arbiter missed the ruling deadline: ${money(tok, a.amount)} back to the client, the work stays sealed` },
 };
 
@@ -199,6 +254,7 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
         <div className="mt-6 space-y-3">
           {role === 'freelancer' && st === 'Open' && <DropZone onFile={deliver} busy={busy} version={m.deliveries + 1} />}
           {preview && !['Open'].includes(st) && <SignedPreview p={preview} released={!!released} />}
+          {preview && role === 'client' && st === 'Delivered' && <PreviewCheck preview={preview} criteria={job.brief || LS.get(`sw-brief-${job.id}`) || job.title} milestone={label || `Milestone ${i + 1}`} />}
           {st === 'Disputed' && ruleBy > 0 && (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-sm">
               <Clock className="h-4 w-4 text-violet-300" />
@@ -308,6 +364,31 @@ function OpenedFile({ f }) {
       {isText && !isImg && <pre className="max-h-72 overflow-auto rounded-xl bg-black/40 p-4 font-mono text-xs text-zinc-300">{new TextDecoder().decode(f.bytes.slice(0, 6000))}</pre>}
       <Button asChild size="lg"><a href={url} download={f.name}><Download /> Download {f.name}</a></Button>
     </>
+  );
+}
+
+function PreviewCheck({ preview, criteria, milestone }) {
+  const [st, setSt] = useState({ busy: false, out: null, err: '' });
+  const run = async () => {
+    setSt({ busy: true, out: null, err: '' });
+    try { setSt({ busy: false, out: await askAI('preview', { preview: { ...preview, data: preview.kind === 'text' ? preview.data : undefined }, criteria, milestone }), err: '' }); } catch (e) { setSt({ busy: false, out: null, err: e.message }); }
+  };
+  const tone = { consistent: 'text-jade-300 border-jade-500/30 bg-jade-500/[0.05]', unclear: 'text-gold-200 border-gold-500/30 bg-gold-500/[0.05]', concerns: 'text-red-200 border-red-400/30 bg-red-400/[0.05]' };
+  return (
+    <div className="rounded-xl border border-violet-400/20 bg-violet-400/[0.03] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-semibold"><Wand2 className="h-4 w-4 text-violet-300" /> Preview check <span className="text-xs font-normal text-muted-foreground">AI reads only the public preview and the brief</span></div>
+        <Button size="sm" variant="secondary" onClick={run} disabled={st.busy} data-act="preview-check">{st.busy ? <Loader2 className="animate-spin" /> : <Sparkles />} {st.out ? 'Check again' : 'Check against the brief'}</Button>
+      </div>
+      {st.err && <p className="mt-2 text-xs text-muted-foreground">{st.err}</p>}
+      {st.out && (
+        <div className={cn('mt-3 rounded-lg border p-3 text-sm', tone[st.out.verdict] || tone.unclear)}>
+          <div className="font-semibold capitalize">{st.out.verdict || 'unclear'}: <span className="font-normal">{st.out.summary}</span></div>
+          {Array.isArray(st.out.checks) && <ul className="mt-2 list-disc space-y-1 pl-5 text-xs opacity-90">{st.out.checks.map((c, k) => <li key={k}>{c}</li>)}</ul>}
+          <div className="mt-2 text-[11px] opacity-70">Advisory only. You decide; the AI can’t accept, pay or open anything.</div>
+        </div>
+      )}
+    </div>
   );
 }
 

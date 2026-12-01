@@ -40,6 +40,7 @@ contract Sealwork {
         uint32 milestones;
         bytes32 terms; // hash of the agreed brief and acceptance criteria
         address token; // ERC-20 the escrow is held in (fUSD on the testnet), or 0 for native QOR
+        uint16 arbiterFeeBps; // the arbiter's fee on a disputed milestone, fixed from the registry when the job is created
     }
 
     struct Milestone {
@@ -64,6 +65,19 @@ contract Sealwork {
     mapping(address => uint256[]) internal jobsOf_;
     mapping(uint256 => string) public titles;
     mapping(uint256 => uint64) public createdBlock;
+    mapping(uint256 => uint64) public createdAt;
+    /// jobs posted without a freelancer, for the job board (taken or cancelled ones are filtered out by openJobs)
+    uint256[] internal openList;
+    /// applications to open jobs: who applied, with a short pitch
+    mapping(uint256 => address[]) internal applicantsOf;
+    mapping(uint256 => mapping(address => string)) public pitchOf;
+    mapping(uint256 => mapping(address => bool)) public applied;
+
+    /// arbiter registry: anyone with a post-quantum signing key and a bound encryption key can offer to arbitrate
+    struct Arbiter { string name; uint16 feeBps; bool active; }
+    mapping(address => Arbiter) public arbiterInfo;
+    address[] internal arbiterList;
+    uint16 public constant MAX_ARBITER_FEE_BPS = 1000;
     mapping(uint256 => mapping(uint256 => uint64[])) internal msBlocks;
     /// when each milestone went to the arbiter; the arbiter has RULING_FACTOR review windows to rule
     mapping(uint256 => mapping(uint256 => uint64)) public disputedAt;
@@ -79,6 +93,11 @@ contract Sealwork {
     event Ruled(uint256 indexed id, uint256 indexed milestone, uint16 freelancerBps, uint256 refunded);
     event KeyReleased(uint256 indexed id, uint256 indexed milestone, bytes32 keyPart, uint256 paid);
     event Refunded(uint256 indexed id, uint256 indexed milestone, uint256 amount);
+    event ArbiterRegistered(address indexed arbiter, string name, uint16 feeBps);
+    event Applied(uint256 indexed id, address indexed freelancer, string pitch);
+    event Assigned(uint256 indexed id, address indexed freelancer, uint256 shiftedBy);
+    event ArbiterPaid(uint256 indexed id, uint256 indexed milestone, address arbiter, uint256 fee);
+    event JobCancelled(uint256 indexed id, uint256 refunded);
     event ArbiterTimedOut(uint256 indexed id, uint256 indexed milestone, uint256 amount);
 
     error NotParty();
@@ -120,6 +139,26 @@ contract Sealwork {
 
     // ------------------------------------------------------------------ jobs
 
+    // ------------------------------------------------------------------ arbiters
+
+    /// Offer to arbitrate. Needs a registered ML-DSA-87 key (possession proven) and a bound ML-KEM-1024 key, because
+    /// arbiters sign rulings and receive sealed key halves. The fee (at most 10%) is taken from a disputed milestone.
+    function registerArbiter(string calldata name, uint16 feeBps) external {
+        if (bytes(name).length == 0 || bytes(name).length > 48 || feeBps > MAX_ARBITER_FEE_BPS) revert BadInput();
+        if (!pqReady(msg.sender)) revert NoPqKey(msg.sender);
+        if (sealKeyHash[msg.sender] == 0) revert NoSealKey(msg.sender);
+        if (bytes(arbiterInfo[msg.sender].name).length == 0) arbiterList.push(msg.sender);
+        arbiterInfo[msg.sender] = Arbiter({ name: name, feeBps: feeBps, active: true });
+        emit ArbiterRegistered(msg.sender, name, feeBps);
+    }
+
+    function retireArbiter() external {
+        arbiterInfo[msg.sender].active = false;
+    }
+
+    // ------------------------------------------------------------------ jobs
+
+    /// Hire a freelancer you already know.
     function createJob(
         address token,
         address freelancer,
@@ -129,13 +168,41 @@ contract Sealwork {
         uint64 review,
         bytes32 terms,
         string calldata title
-    ) external payable returns (uint256 id) {
+    ) external payable returns (uint256) {
+        if (freelancer == address(0)) revert BadInput();
+        return _create(token, freelancer, arbiter, amounts, dueBy, review, terms, title);
+    }
+
+    /// Post a funded job on the job board. Freelancers apply (applyFor) and the client picks one (assign).
+    function postJob(
+        address token,
+        address arbiter,
+        uint128[] calldata amounts,
+        uint64[] calldata dueBy,
+        uint64 review,
+        bytes32 terms,
+        string calldata title
+    ) external payable returns (uint256) {
+        return _create(token, address(0), arbiter, amounts, dueBy, review, terms, title);
+    }
+
+    function _create(
+        address token,
+        address freelancer,
+        address arbiter,
+        uint128[] calldata amounts,
+        uint64[] calldata dueBy,
+        uint64 review,
+        bytes32 terms,
+        string calldata title
+    ) internal returns (uint256 id) {
         uint256 n = amounts.length;
         if (n == 0 || n > 20 || dueBy.length != n || review < 60 || review > 90 days) revert BadInput();
-        if (freelancer == address(0) || arbiter == address(0) || freelancer == msg.sender || arbiter == msg.sender || arbiter == freelancer) revert BadInput();
-        // all three must hold a quantum-safe identity: an encryption key bound by an ML-DSA-87 signature
+        // freelancer 0 is an open job: freelancers apply (applyFor) and the client assigns one
+        if (arbiter == address(0) || freelancer == msg.sender || arbiter == msg.sender || arbiter == freelancer) revert BadInput();
+        // every party must hold a quantum-safe identity: an encryption key bound by an ML-DSA-87 signature
         if (sealKeyHash[msg.sender] == 0) revert NoSealKey(msg.sender);
-        if (sealKeyHash[freelancer] == 0) revert NoSealKey(freelancer);
+        if (freelancer != address(0) && sealKeyHash[freelancer] == 0) revert NoSealKey(freelancer);
         if (sealKeyHash[arbiter] == 0) revert NoSealKey(arbiter);
         uint256 total;
         id = ++jobCount;
@@ -150,13 +217,62 @@ contract Sealwork {
             if (msg.value != 0) revert BadInput();
             _pull(token, msg.sender, total);
         }
-        jobs[id] = Job({ client: msg.sender, freelancer: freelancer, arbiter: arbiter, review: review, milestones: uint32(n), terms: terms, token: token });
+        Arbiter storage a = arbiterInfo[arbiter];
+        jobs[id] = Job({ client: msg.sender, freelancer: freelancer, arbiter: arbiter, review: review, milestones: uint32(n), terms: terms, token: token, arbiterFeeBps: a.active ? a.feeBps : 0 });
         titles[id] = title;
         createdBlock[id] = uint64(block.number);
+        createdAt[id] = uint64(block.timestamp);
         jobsOf_[msg.sender].push(id);
-        jobsOf_[freelancer].push(id);
+        if (freelancer != address(0)) jobsOf_[freelancer].push(id);
+        else openList.push(id);
         jobsOf_[arbiter].push(id);
         emit JobCreated(id, msg.sender, freelancer, arbiter, token, total, terms, title);
+    }
+
+    /// Apply for an open job. The wallet signs, with ML-DSA-87, the job's terms and its arbiter:
+    /// "Sealwork: I apply for job <id> with terms 0x<terms> and arbiter 0x<arbiter>"
+    /// Applying is the freelancer's explicit, post-quantum-signed consent to the brief and to the arbiter.
+    function applyFor(uint256 id, string calldata pitch, bytes calldata pqSig) external {
+        Job storage j = jobs[id];
+        if (!_isOpen(id)) revert BadState();
+        if (msg.sender == j.client || msg.sender == j.arbiter) revert NotParty();
+        if (applied[id][msg.sender] || bytes(pitch).length > 500) revert BadInput();
+        if (sealKeyHash[msg.sender] == 0) revert NoSealKey(msg.sender);
+        _requirePq(msg.sender, _applyText(id, j.terms, j.arbiter), pqSig);
+        applied[id][msg.sender] = true;
+        pitchOf[id][msg.sender] = pitch;
+        applicantsOf[id].push(msg.sender);
+        jobsOf_[msg.sender].push(id);
+        emit Applied(id, msg.sender, pitch);
+    }
+
+    /// The client picks one applicant. Deadlines move forward by however long the job waited on the board.
+    function assign(uint256 id, address freelancer) external {
+        Job storage j = jobs[id];
+        if (msg.sender != j.client) revert NotParty();
+        if (!_isOpen(id)) revert BadState();
+        if (!applied[id][freelancer]) revert BadInput();
+        uint256 shift = block.timestamp - createdAt[id];
+        for (uint256 i; i < j.milestones; i++) milestones[id][i].dueBy += uint64(shift);
+        j.freelancer = freelancer;
+        emit Assigned(id, freelancer, shift);
+    }
+
+    /// Nobody took the open job: the client takes all of it back.
+    function cancelOpen(uint256 id) external nonReentrant {
+        Job storage j = jobs[id];
+        if (msg.sender != j.client) revert NotParty();
+        if (j.freelancer != address(0)) revert BadState();
+        uint256 total;
+        for (uint256 i; i < j.milestones; i++) {
+            Milestone storage s = milestones[id][i];
+            if (s.state != State.Open) revert BadState();
+            s.state = State.Refunded;
+            total += s.amount;
+            _mark(id, i);
+        }
+        emit JobCancelled(id, total);
+        _pay(j.token, j.client, total);
     }
 
     /// The freelancer delivers: the ciphertext and the sealed half key travel in calldata and live in the event log.
@@ -223,11 +339,14 @@ contract Sealwork {
         if (s.state != State.Disputed) revert BadState();
         if (freelancerBps > 10000) revert BadInput();
         _requirePq(msg.sender, _rulingText(id, m, s.delivery, freelancerBps), pqSig);
-        uint256 refund = s.amount - (uint256(s.amount) * freelancerBps) / 10000;
+        uint256 fee = (uint256(s.amount) * j.arbiterFeeBps) / 10000;
+        uint256 net = s.amount - fee;
+        uint256 refund = net - (net * freelancerBps) / 10000;
         s.freelancerBps = freelancerBps;
         s.state = freelancerBps == 0 ? State.Refunded : State.Ruled;
         _mark(id, m);
         emit Ruled(id, m, freelancerBps, refund);
+        if (fee > 0) { emit ArbiterPaid(id, m, j.arbiter, fee); _pay(j.token, j.arbiter, fee); }
         if (refund > 0) _pay(j.token, j.client, refund);
     }
 
@@ -242,7 +361,7 @@ contract Sealwork {
         else if (s.state == State.Delivered) {
             if (block.timestamp <= s.deliveredAt + j.review) revert TooEarly();
             pay = s.amount; // silence is acceptance
-        } else if (s.state == State.Ruled) pay = (uint256(s.amount) * s.freelancerBps) / 10000;
+        } else if (s.state == State.Ruled) pay = ((uint256(s.amount) - (uint256(s.amount) * j.arbiterFeeBps) / 10000) * s.freelancerBps) / 10000;
         else revert BadState();
         if (keccak256(abi.encodePacked(keyPart)) != s.keyCommit) revert WrongKey();
         s.state = State.Paid;
@@ -289,6 +408,41 @@ contract Sealwork {
     }
 
     function jobsOf(address account) external view returns (uint256[] memory) { return jobsOf_[account]; }
+
+    /// open jobs still waiting for a freelancer, oldest first
+    function openJobs() external view returns (uint256[] memory out) {
+        uint256 n;
+        for (uint256 i; i < openList.length; i++) if (_isOpen(openList[i])) n++;
+        out = new uint256[](n);
+        n = 0;
+        for (uint256 i; i < openList.length; i++) if (_isOpen(openList[i])) out[n++] = openList[i];
+    }
+
+    function applyText(uint256 id) external view returns (string memory) {
+        return string(_applyText(id, jobs[id].terms, jobs[id].arbiter));
+    }
+
+    function getApplicants(uint256 id) external view returns (address[] memory who, string[] memory pitches) {
+        who = applicantsOf[id];
+        pitches = new string[](who.length);
+        for (uint256 i; i < who.length; i++) pitches[i] = pitchOf[id][who[i]];
+    }
+
+    /// active arbiters, for the client's dropdown
+    function arbiters() external view returns (address[] memory who, string[] memory names, uint16[] memory fees) {
+        uint256 n;
+        for (uint256 i; i < arbiterList.length; i++) if (arbiterInfo[arbiterList[i]].active) n++;
+        who = new address[](n);
+        names = new string[](n);
+        fees = new uint16[](n);
+        n = 0;
+        for (uint256 i; i < arbiterList.length; i++) {
+            Arbiter storage a = arbiterInfo[arbiterList[i]];
+            if (!a.active) continue;
+            (who[n], names[n], fees[n]) = (arbiterList[i], a.name, a.feeBps);
+            n++;
+        }
+    }
 
     /// blocks holding this milestone's events, oldest first
     function milestoneBlocks(uint256 id, uint256 m) external view returns (uint64[] memory) { return msBlocks[id][m]; }
@@ -337,6 +491,14 @@ contract Sealwork {
         if (!registered || !proven || algo != ML_DSA_87 || pk.length != 2592) revert NoPqKey(signer);
         if (pqSig.length != 4627) revert BadSignature();
         if (!PQC_VERIFY.pqcVerify(pk, pqSig, abi.encodePacked(msgDomain, text))) revert BadSignature();
+    }
+
+    function _isOpen(uint256 id) internal view returns (bool) {
+        return jobs[id].client != address(0) && jobs[id].freelancer == address(0) && milestones[id][0].state == State.Open;
+    }
+
+    function _applyText(uint256 id, bytes32 terms, address arbiter) internal pure returns (bytes memory) {
+        return abi.encodePacked("Sealwork: I apply for job ", _dec(id), " with terms ", _hex(terms), " and arbiter ", _hex(bytes32(uint256(uint160(arbiter)))));
     }
 
     function _deliveryText(uint256 id, uint256 m, uint32 v, bytes32 delivery, bytes32 keyCommit) internal pure returns (bytes memory) {

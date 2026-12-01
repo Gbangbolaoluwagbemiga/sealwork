@@ -14,17 +14,20 @@ Rough timings are in brackets.
 
 > "Freelancing has a trust problem. If the client gets the files first, they can walk away without paying. If the freelancer gets paid first, they can deliver rubbish. And anything on a public chain today can be harvested now and decrypted later, once quantum computers arrive. Sealwork fixes both: getting paid *is* what unlocks the work."
 
-## 0:20–0:40 · Ada funds a job
+## 0:20–0:50 · Ada posts a job, Tunde applies
 
 - Click **Try the live demo**, then **Enter as Ada**.
 - Point at the identity panel: **ML-DSA-87 signing key** registered, and **ML-KEM-1024 encryption key** bound and in the KEM registry.
-- Click **New job**, keep the demo values and click **Fund escrow**.
+- Click **Post a job**. In **Brief Autopilot**, type "Logo and Instagram templates for my bakery" with a budget of 0.5 and click **Draft it**. Tweak the draft.
+- Keep **Post it on the job board** and **Ngozi** from the arbiter registry, then click **Fund and post**.
+- Switch to **Tunde**, open **Job board**, open Ada's job, write a one-line pitch and click **Sign and apply**.
+- Switch to **Ada** and click **Assign** on Tunde's application.
 
-> "Every party has a post-quantum identity: an ML-DSA-87 signing key, and an ML-KEM-1024 encryption key published in QoreChain's registry. Ada escrows two milestones."
+> "Every party has a post-quantum identity: an ML-DSA-87 signing key, and an ML-KEM-1024 encryption key published in QoreChain's registry. An AI drafts the brief from one sentence, and Ada edits it; the AI never touches money or files. Ada posts the job with an arbiter from the on-chain registry. Tunde applies by signing the brief and the arbiter with ML-DSA-87, and the contract verifies that signature. Ada assigns him, so both sides have agreed to the arbiter on chain."
 
-## 0:40–1:10 · Tunde delivers, sealed, with a signed preview
+## 0:50–1:15 · Tunde delivers, sealed, with a signed preview
 
-- Switch to **Tunde** and drop the image on milestone 1.
+- Still as **Tunde**, drop the image on milestone 1.
 - The preview panel appears, with the watermarked thumbnail. Type a short note and click **Seal and deliver**.
 - Open **What is on chain for this delivery**.
 
@@ -32,7 +35,7 @@ Rough timings are in brackets.
 
 ## 1:10–1:30 · Ada can judge it, but can't take it
 
-- Switch to **Ada**. Point at the signed preview.
+- Switch to **Ada**. Point at the signed preview, then click **Check against the brief** for the AI's advisory note.
 - Click **Try to open it now**. The lock shakes and the work stays sealed.
 - Click **Accept**.
 

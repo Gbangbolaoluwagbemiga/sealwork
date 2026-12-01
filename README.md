@@ -2,13 +2,24 @@
 
 ![Sealwork](docs/cover.png)
 
+[![CI](https://github.com/Gbangbolaoluwagbemiga/sealwork/actions/workflows/ci.yml/badge.svg)](https://github.com/Gbangbolaoluwagbemiga/sealwork/actions/workflows/ci.yml) ![Foundry tests](https://img.shields.io/badge/foundry_tests-23_passing-2ea44f) ![Network](https://img.shields.io/badge/QoreChain-testnet_9800-F2B544) ![License](https://img.shields.io/badge/license-MIT-blue)
+
 **Post-quantum escrow where getting paid is what unlocks the work.**
 
 Built for QoreChain's *Build Before Q-Day* fest, Encrypted Apps category. It runs on the QoreChain testnet (`qorechain-diana`, EVM chain 9800).
 
 - **Live app:** https://sealwork-pq.vercel.app. Try it as *Ada (client)*, *Tunde (designer)* and *Ngozi (arbiter)* without a wallet, or connect QoreX.
-- **Contract:** [`0x67cf7bc4f25f93fea3746acf8a93cfbabd8a8b11`](https://explore.qore.network/address/0x67cf7bc4f25f93fea3746acf8a93cfbabd8a8b11)
+- **Contract:** [`0x25909cf7ca5ccbc5c5fb86e5fc15d2ee21ecbee4`](https://explore.qore.network/address/0x25909cf7ca5ccbc5c5fb86e5fc15d2ee21ecbee4)
 - **Every step, on chain:** [e2e-report.md](e2e-report.md)
+
+## Check it in 2 minutes
+
+1. **Open the app:** https://sealwork-pq.vercel.app → **Try the live demo**. You are Ada, the client.
+2. **Post a job.** Optionally let Brief Autopilot draft it, keep the job board and Ngozi as arbiter, then click **Fund and post**.
+3. **Switch to Tunde** in the top bar, open **Job board**, then sign and apply. Switch back to Ada and **Assign**.
+4. **As Tunde, drop a file.** The browser seals it with ML-KEM-1024 and attaches a signed preview.
+5. **As Ada,** click **Try to open it now**: it stays locked. **Accept**, then as Tunde **Claim**, then as Ada **Open the delivered work**.
+6. **Verify without trusting the UI:** `npm install && npm run evidence` re-checks every claim here against the testnet (read-only, no keys). Then open **Live proof**, which tries to decrypt a paid delivery with everything public, and fails.
 
 ---
 
@@ -26,6 +37,7 @@ And everything we put on a public chain today, from contracts and deliveries to 
 
 Sealwork makes paying and unlocking one atomic step.
 
+0. **Post, apply, assign.** The client escrows the money and either hires someone they know or posts the job on the **job board**, picking an arbiter from the on-chain **arbiter registry** (each arbiter needs an ML-DSA-87 key and a bound ML-KEM key, and sets a fee of at most 10%, paid only if they rule). The brief travels with the title, and the app checks it against the terms hash locked in the contract. Freelancers apply by signing, with **ML-DSA-87**, `"Sealwork: I apply for job N with terms 0x… and arbiter 0x…"`, which the contract verifies. The client reviews the pitches and assigns one, and deadlines start then. Before assigning, the client can cancel for a full refund.
 1. **Sealed twice.** The freelancer's browser encrypts the work with AES-256-GCM under a key made of two halves.
    - **K1** is sealed with **ML-KEM-1024** (QoreSeal, hybrid with X25519) to the client, the arbiter and the freelancer.
    - **K2** is only *committed to* on chain: `keccak256(K2)`.
@@ -79,7 +91,7 @@ Testnet addresses (qorechain-diana):
 
 | Role | Native (qor1) | EVM |
 |---|---|---|
-| Sealwork contract | n/a | `0x67cf7bc4f25f93fea3746acf8a93cfbabd8a8b11` |
+| Sealwork contract | n/a | `0x25909cf7ca5ccbc5c5fb86e5fc15d2ee21ecbee4` |
 | Deployer | `qor187z909k2ttgkwezhw4qzyzwkugfdrvh06wuj5m` | n/a |
 | Ada (client persona) | `qor1pw326cnr5re2fgv8ck4kpd0g5t7d30vjpjhsvn` | `0x0Ba2aD6263A0F2a4A187c5ab60B5E8a2Fcd8bd92` |
 | Tunde (freelancer persona) | `qor1qn4dld6m5mx4pzjtczu6t3a2gjaqulfwtva0hv` | `0x04eaDfb75BA6CD508a4bc0B9A5c7aA44bA0e7d2e` |
@@ -92,16 +104,21 @@ From [e2e-report.md](e2e-report.md), produced by `npm run e2e`:
 
 | Step | Transaction |
 |---|---|
-| Contract deployed | [0xb9d22411…](https://explore.qore.network/tx/0xb9d22411b941bb4c29448b7eabd44cf017ed422fb3d199d4e7418196e3210c0f) |
-| Milestone delivered with its signed public preview: 2,651 B ciphertext and a 7,141 B envelope in the log, receipt ML-DSA-87-verified | [0x96a772fd…](https://explore.qore.network/tx/0x96a772fdb22a5841f6934d7e6822c7e31b84f39fd1a92a595ec78f584f58d03e) |
-| Client accepted | [0x1b46f10a…](https://explore.qore.network/tx/0x1b46f10ad6d9584539127a8a8a435967cc0b84050c8ccf3f05e3dbbcd88cb12a) |
-| **Freelancer paid and K2 released in the same transaction** | [0x7a8204db…](https://explore.qore.network/tx/0x7a8204dbfd815111b3af72ac59f797c6e3f112f9b4a1881c4c4fc50fcadcb932) |
-| Dispute opened | [0xf62c996a…](https://explore.qore.network/tx/0xf62c996ad840bde4968cc05850c2a1cb7027774a9afc197025962773281f5014) |
-| K2 sealed to the arbiter with ML-KEM-1024 | [0x7cfbb0ca…](https://explore.qore.network/tx/0x7cfbb0cac000f40273546818d3ccd5af2245d8ee1f539698b51b58713629db63) |
-| Arbiter's 70/30 ruling, ML-DSA-87-verified, client refunded | [0x58d23859…](https://explore.qore.network/tx/0x58d238599882c10a750cc40f47e20768cf28f07adad57666e79e5eb90fea6374) |
-| Freelancer claimed the 70% with K2 | [0x6369a853…](https://explore.qore.network/tx/0x6369a85398a30b26a1f771057f6a88d89289c001a5691ecfc5bd15c368d16bfe) |
-| A second dispute, where the arbiter stays silent | [0xcc504472…](https://explore.qore.network/tx/0xcc50447251163a5bb5b818feacc2b1f7b2923c9656bd08b0ba2d0c8d7b98ed0f) |
-| **Arbiter missed the deadline: client refunded in full, K2 never revealed** | [0xfa3fdb6a…](https://explore.qore.network/tx/0xfa3fdb6a4d43b2b5fb93045333cea9a5089859f974a56e6cda54be9a7a0b8ce0) |
+| Contract deployed | [0x7a6de4aa…](https://explore.qore.network/tx/0x7a6de4aa3e75055496e77dd3cf3b1e7a207ec9d3b780c0ecb190da0241a16d81) |
+| Ngozi joins the **arbiter registry** (needs her ML-DSA-87 key and bound ML-KEM key), 1% fee | [0xeee230c7…](https://explore.qore.network/tx/0xeee230c706c8c177cd85ef4e81c33f12f785e36025bb14db49dd439258b0c749) |
+| Milestone delivered with its signed public preview, receipt ML-DSA-87-verified | [0x40451f5b…](https://explore.qore.network/tx/0x40451f5bd61088300e9db6fd30c4b3e48ee9a9a9a0bb051bdddd97cfcd9f8eb2) |
+| Client accepted | [0x9f42501e…](https://explore.qore.network/tx/0x9f42501ebe5737cbe3935639e8800b8f5faacda9c37b51b4306b9657fcebff5f) |
+| **Freelancer paid and K2 released in the same transaction** | [0x0c5fc0a4…](https://explore.qore.network/tx/0x0c5fc0a432585806d660c710fc42adc790c28f820ef7eb2ac9681b81b7dc7b73) |
+| Dispute opened | [0x75edddd4…](https://explore.qore.network/tx/0x75edddd426a89eacad073a0846a7916983f7bbc48490f8cd6e94e45139c23063) |
+| K2 sealed to the arbiter with ML-KEM-1024 | [0xef301fb1…](https://explore.qore.network/tx/0xef301fb165e22bf27cade7d56e29a80747d34e04f66086c054b716467e3472c2) |
+| Arbiter's 70/30 ruling, ML-DSA-87-verified: arbiter's fee paid, client refunded | [0x46fcef36…](https://explore.qore.network/tx/0x46fcef36ae6f6a0a1b91bdd8c2e725ef9e304ee930f8b0fbdb7301fee83ecdb0) |
+| Freelancer claimed the 70% with K2 | [0xa29d5f4e…](https://explore.qore.network/tx/0xa29d5f4e9af164cb86bbc3311cde4eb29de25df2e001f1a77455050618685aa2) |
+| Job posted on the **job board**, arbiter picked from the registry | [0x9b55ae28…](https://explore.qore.network/tx/0x9b55ae285cdf32b464cc986924af1bccc4bc22417e59570190f09af2538d356e) |
+| **Freelancer applied, signing the brief and the arbiter with ML-DSA-87, verified on chain** | [0x6bdede3b…](https://explore.qore.network/tx/0x6bdede3b1ee027775cc181564e48d058a95225b5b377e3668150e8100bda458a) |
+| Client assigned the applicant; deadlines start | [0x8bdbf370…](https://explore.qore.network/tx/0x8bdbf370c6863fc3dded2b7d3aea3bf896d466ff885f1a84ce688b680c9e0cfc) |
+| An unassigned job cancelled, escrow refunded | [0x6069bcd1…](https://explore.qore.network/tx/0x6069bcd1a43bbba0f950b424eab7e4e1c2b8d1dd3110e9b6b6d976827cf877a2) |
+| A second dispute, where the arbiter stays silent | [0x4001fdff…](https://explore.qore.network/tx/0x4001fdffdbdc68c85bb3d229256daef9c49965d95cf819b7cbb8fdfe87a31a96) |
+| **Arbiter missed the deadline: client refunded in full, K2 never revealed** | [0xbf606605…](https://explore.qore.network/tx/0xbf6066057ee4239c4aedb44d36310065b27d04be655d82cc56ee050c22f272ad) |
 
 Off chain, the same run checked three more things:
 
@@ -122,6 +139,19 @@ Attacks the contract refused on the live network:
 | Claiming with a guessed key | `WrongKey` |
 | The client reclaiming before the arbiter's deadline | `TooEarly` |
 | The freelancer claiming after the arbiter timed out | `BadState` |
+| The client applying for their own job | `NotParty` |
+| Applying with someone else's ML-DSA-87 signature | `BadSignature` |
+| The client cancelling a job already assigned | `BadState` |
+| The client assigning someone who never applied | `BadInput` |
+
+## AI assistance (optional, advisory)
+
+Two small helpers run in a Vercel serverless function (`api/ai.js`). The provider key lives only in the server environment (`GROQ_API_KEY`). Without a key, the app works the same and the helpers say they are unavailable.
+
+- **Brief Autopilot.** Turns a rough request ("logo and Instagram templates for my bakery") into a title, acceptance criteria and milestones with suggested amounts. The client edits it before posting.
+- **Preview check.** Compares a delivery's **public, signed preview** with the job's public brief and gives the client an advisory note: what to check once it unlocks, and questions to ask first.
+
+The AI sees only public text: the client's request, the public brief, and the preview's name, size, note and first lines. It never sees sealed files or keys, never signs, and cannot accept, pay, refund or rule. People do that, with their own post-quantum keys.
 
 ## Threat model and limits
 
@@ -133,9 +163,9 @@ What Sealwork protects, and what it does not:
   - In a dispute, the contract cannot see inside the K2 the freelancer seals to the arbiter, so it cannot check that it matches `keccak256(K2)`. The arbiter checks it off chain. If it does not match, or the work does not open, the arbiter rules against the freelancer.
   - The contract cannot judge quality. That is what the review window, the signed preview and the arbiter are for.
 - **Who you trust.**
-  - The client names the arbiter when they create the job, and the freelancer accepts that arbiter by delivering. They see the work only in a dispute, and only after the freelancer seals K2 to them.
+  - The client names the arbiter when they create the job. On the job board, the freelancer explicitly consents to that arbiter: their ML-DSA-87-signed application names the arbiter's address and the brief's hash. For a named freelancer, they accept the arbiter by delivering. They see the work only in a dispute, and only after the freelancer seals K2 to them.
   - The arbiter can split the money but cannot take it.
-  - **Collusion is the real trust assumption.** Once K2 is sealed to the arbiter in a dispute, a dishonest arbiter could pass the work to the client and rule against the freelancer anyway. So the freelancer has to trust the arbiter, and should only deliver against one they accept. For mainnet, the fixes are an arbiter both sides sign for at creation, or a panel that has to reach a threshold before anyone sees K2.
+  - **Collusion is the real trust assumption.** Once K2 is sealed to the arbiter in a dispute, a dishonest arbiter could pass the work to the client and rule against the freelancer anyway. So the freelancer has to trust the arbiter, and should only take or deliver against one they accept; for board jobs that acceptance is an ML-DSA-87 signature on chain. For mainnet, the next steps are arbiter reputation, or a panel that has to reach a threshold before anyone sees K2.
   - If the arbiter vanishes, the client gets a full refund after the ruling deadline.
 - **Classical transport.** The EVM transactions themselves are secp256k1-signed. The promises that matter (key binding, delivery receipt, ruling) also carry ML-DSA-87 signatures that the contract verifies, so they survive a quantum break of secp256k1.
 
@@ -143,7 +173,7 @@ What Sealwork protects, and what it does not:
 
 ```bash
 npm install
-npm test                 # crypto round trips + 16 Foundry tests (contracts/)
+npm test                 # crypto round trips + 23 Foundry tests (contracts/)
 npm run dev              # the app on http://localhost:5173
 npm run e2e              # deploy if needed and replay the whole story on the testnet (needs funded keys in .env)
 ```
@@ -157,11 +187,15 @@ Layout:
 - `src/pages/`, `src/components/`: the app (React 18, Tailwind, shadcn/ui components on Radix, Framer Motion).
 - `src/lib/chain.js`: contract reads, block-indexed event lookups and key binding.
 - `scripts/e2e.mjs`: the live run behind `e2e-report.md`.
+- `scripts/evidence.mjs`: `npm run evidence`, a read-only re-check of the README's claims against the testnet.
+- `api/ai.js`: the optional AI helpers (server-side, public data only).
+- `.github/workflows/ci.yml`: Foundry tests, crypto round trips, app build and the evidence check on every push.
 
 ### Design notes
 
 - **Wallet-held keys stay in the wallet.** QoreX never exposes its post-quantum keys, so Sealwork derives its own encryption keys from a deterministic wallet signature over a fixed Sealwork message. It then binds them on chain with an ML-DSA-87 signature, so anyone can check that the key belongs to the address.
 - **Reads without history scans.** The public RPC caps `eth_getLogs` at 10,000 blocks, about three hours. The contract records which blocks hold each milestone's events and each key binding, and the app reads exactly those blocks, so jobs stay readable for weeks.
+- **Shared demo arbiter.** The registry is seeded with Ngozi, the testnet persona, so anyone can try disputes. Its keys are public: choose your own arbiter for anything real.
 - **Demo personas.** Their seed phrases ship in the web bundle on purpose, so anyone can try the full flow. They hold testnet QOR only.
 
 ## Credits
