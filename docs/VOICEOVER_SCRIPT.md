@@ -1,0 +1,36 @@
+# Sealwork demo: voice-over script
+
+Record **one file per line** and name it after its ID, for example `video/voice/L01.wav`. Any of `.wav`, `.m4a`, `.mp3` or `.aiff` works, and QuickTime or Voice Memos is fine.
+
+Then rebuild:
+
+```bash
+python3 video/voice.py              # picks up your files and keeps the Mac voice for any line you skip
+<venv>/bin/python video/compose.py  # rebuilds video/out/sealwork-demo.mp4; the screen recording is reused
+```
+
+Each scene stretches to fit your line, so you don't need to match the timings exactly. Tips:
+
+- Speak a little slower than normal; the final video plays at 1.1×.
+- Leave half a second of silence before and after each line; it gets trimmed.
+- Record in a quiet room, about a hand's width from the mic.
+
+| ID | On screen | Line | Mac voice length |
+|---|---|---|---|
+| L01 | Landing page, full screen | Hi, my name is Oluwagbemiga, and this is my project submission for the hackathon. It is called Sealwork. | 6.9s |
+| L02 | Scroll to the problem | Freelance work has a trust problem. If the client gets the files first, they can walk away without paying. If the freelancer gets paid first, they can deliver rubbish. | 10.5s |
+| L03 | Scroll to how it works | And anything we put on a public chain today can be harvested now, and decrypted later, once quantum computers arrive. Sealwork fixes both: getting paid is what unlocks the work. | 11.2s |
+| L04 | Phone: enter as Ada | Let me show you on a phone, with real transactions on the QoreChain testnet. This is Ada. She runs a bakery, and she needs a brand kit. | 8.6s |
+| L05 | Brief Autopilot drafts the job | Ada describes the job in one sentence, and the AI drafts the brief and the milestones for her. | 5.6s |
+| L06 | Arbiter, then Fund and post | She picks an arbiter from the on-chain registry, and funds the escrow. The job goes up on the job board. | 6.0s |
+| L07 | Tunde applies with a signed pitch | Now I'm Tunde, the designer. He applies by signing the brief and the arbiter with his post-quantum key, and the contract verifies that signature. | 8.4s |
+| L08 | Ada assigns Tunde | Ada reviews the applicants, and assigns Tunde. | 3.0s |
+| L09 | Tunde delivers, sealed with a preview | Tunde delivers. His browser seals the files with ML-KEM encryption, and attaches a small watermarked preview, signed with his receipt. | 8.3s |
+| L10 | Preview, AI check, still locked | Ada can judge the preview, and ask the AI to check it against her brief. But the file itself stays locked. She can't take the work without paying. | 8.7s |
+| L11 | Ada accepts | She's happy, so she accepts. She could also ask for changes, or open a dispute. | 5.7s |
+| L12 | Tunde claims; the key goes public | Tunde gets paid by revealing the second half of the key, in the same transaction that unlocks the work. | 5.8s |
+| L13 | Ada opens the file | And Ada's files open, matching the preview Tunde signed. | 3.5s |
+| L14 | Q-Day attacks, all refused | And on Q-Day? We assume classical keys are broken, and attack the live contract: forged deliveries, forged rulings, a replayed signature, a harvested file. Every attack is refused. | 12.8s |
+| L15 | Closing card | Sealwork. Fair, quantum-safe payment for digital work. Get paid the moment they unlock it. Thank you for watching. | 7.6s |
+
+Your name in L01 is pronounced *Oh-loo-wah-gbeh-mee-gah*. The Mac voice only approximates it.

@@ -5,3 +5,6 @@ contracts/cache/
 contracts/broadcast/
 dist/
 .env.local
+
+video/out/
+video/build/

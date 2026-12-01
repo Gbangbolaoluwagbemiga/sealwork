@@ -32,9 +32,17 @@ export default function QDay() {
     setRunning(true); setRes({}); setStory(null); setAiErr('');
     const { pub } = await import('@/net.js');
     const { decodeFunctionData, keccak256 } = await import('viem');
-    const sim = async (fn, args, account) => {
+    const once = async (fn, args, account) => {
       try { await pub.simulateContract({ address: ADDRESS, abi, functionName: fn, args, account }); return { refused: false, reason: 'ACCEPTED' }; }
-      catch (e) { let name = e.cause?.data?.errorName; e.walk?.((x) => { if (!name && x?.data?.errorName) name = x.data.errorName; return false; }); return { refused: true, reason: name || (e.shortMessage || 'reverted').split('\n')[0] }; }
+      catch (e) { let name = e.cause?.data?.errorName; e.walk?.((x) => { if (!name && x?.data?.errorName) name = x.data.errorName; return false; }); return { refused: true, reason: name || (e.shortMessage || 'reverted').split('\n')[0], net: !name }; }
+    };
+    // a slow public RPC shouldn't hang the drill: 15 s per try, one retry, and only a contract revert counts as a refusal
+    const sim = async (fn, args, account) => {
+      for (let i = 0; i < 2; i++) {
+        const r = await Promise.race([once(fn, args, account), new Promise((ok) => setTimeout(() => ok({ refused: false, reason: 'RPC timeout', net: true }), 15000))]);
+        if (!r.net) return r;
+        if (i === 1) return { refused: false, reason: `network error (${r.reason}); run again` };
+      }
     };
     const out = {};
     const put = (id, r) => { out[id] = r; setRes((s) => ({ ...s, [id]: r })); };
