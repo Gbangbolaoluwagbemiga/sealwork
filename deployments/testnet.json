@@ -28,5 +28,10 @@
       "tx": "0x00768fe1f6af2bae0606a8199368ff958f1977c0fb741a44ae39c6dbe1e1e1f6",
       "bps": 5000
     }
+  },
+  "faucet": {
+    "qor": "qor1y4e0n587xmaza57kh0vtj6vjssvjc2wn4qrq9v",
+    "evm": "0x2572f9D0Fe36Fa2ED3D6bbD8b9699284192c29D3",
+    "perGuestUqor": 600000
   }
 }

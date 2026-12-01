@@ -22,7 +22,7 @@ const json = (o) => JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toStr
 
 const STEPS = [
   { key: 'create', icon: UserPlus, title: 'Create a guest account', what: 'A fresh QoreChain account is generated in your browser: an ML-DSA-87 key pair and a secp256k1 key from one seed phrase. Testnet only; it lives in this browser.' },
-  { key: 'fund', icon: Droplets, title: 'Get test QOR', what: 'Use the QoreChain faucet with your qor1 address, or let the demo bank send you 0.6 QOR.' },
+  { key: 'fund', icon: Droplets, title: 'Get test QOR', what: 'Let the Sealwork demo faucet send you 0.6 QOR, or use the QoreChain faucet with your qor1 address.' },
   { key: 'register', icon: KeyRound, title: 'Register your post-quantum key', what: 'A hybrid-signed native transaction registers your ML-DSA-87 public key with proof of possession. The contract reads it from precompile 0x0a02.' },
   { key: 'bind', icon: ShieldCheck, title: 'Bind your encryption key', what: 'Your ML-KEM-1024 key is derived in the browser and bound to your address by an ML-DSA-87 signature the contract verifies. This also opens an EVM window scoped to Sealwork.' },
   { key: 'post', icon: PenLine, title: 'Post a tiny job', what: 'You escrow 0.05 QOR for one milestone and hire Tunde, the demo designer, with Ngozi from the arbiter registry.' },
@@ -43,6 +43,8 @@ export default function Try() {
   const [pv, setPv] = useState(null);
   const [note, setNote] = useState('');
   const [aiNote, setAiNote] = useState(null);
+  const [faucetBal, setFaucetBal] = useState(null);
+  const FAUCET_MIN = 1; // 0.6 QOR for the guest plus the hybrid-signed send's gas, with margin
   const ctx = useRef({});
   const done = st.done || {};
   const set = (patch) => setSt((s) => { const n = { ...s, ...patch }; save({ ...n, log }); return n; });
@@ -61,6 +63,8 @@ export default function Try() {
   useEffect(() => { (async () => { const { wallet } = await mods(); if (wallet.hasGuest()) setAcct(await wallet.guestAccount()); })(); }, [mods]);
   // load the signed preview for the review step
   useEffect(() => { (async () => { if (!st.jobId || !done.deliver || done.accept || pv) return; const { chain, C } = await mods(); const job = await chain.loadJob(st.jobId); const last = job.events[0].findLast((e) => e.name === 'Delivered'); if (last) setPv(C.previewOf(last.args.envelope)); })().catch(() => {}); }, [st.jobId, done.deliver, done.accept, pv, mods]);
+  // how much the demo faucet has left; when it runs low we point to the QoreChain faucet instead of failing
+  useEffect(() => { (async () => { try { const { net, chain } = await mods(); const q = chain.DEPLOY.faucet?.qor; setFaucetBal(q ? Number(await net.balance(q)) / 1e6 : 0); } catch { setFaucetBal(0); } })(); }, [mods, done.fund]);
   // poll the balance
   useEffect(() => {
     if (!acct) return;
@@ -81,11 +85,15 @@ export default function Try() {
       setAcct(a); mark('create');
       toast.success('Guest account created', { description: a.cosmos });
     }),
-    fund: () => run('Sending 0.6 QOR from the demo bank…', async () => {
-      const { net, wallet } = await mods();
-      const bank = await wallet.personaAccount('client');
-      const h = await net.send(bank, acct.cosmos, 600_000);
-      addTx('Demo bank sent you 0.6 QOR', h, 'native');
+    fund: () => run('Sending 0.6 QOR from the demo faucet…', async () => {
+      const { net, wallet, chain } = await mods();
+      const left = Number(await net.balance(chain.DEPLOY.faucet.qor)) / 1e6;
+      setFaucetBal(left);
+      if (left < FAUCET_MIN) throw new Error('The demo faucet is running low. Use the QoreChain faucet link instead with your qor1 address; this step completes on its own when the QOR arrives.');
+      try {
+        const h = await net.send(await wallet.personaAccount('faucet'), acct.cosmos, 600_000);
+        addTx('Sealwork demo faucet sent you 0.6 QOR', h, 'native');
+      } catch (e) { throw new Error(`The demo faucet couldn’t send right now (${e.shortMessage || e.message}). Use the QoreChain faucet link instead.`); }
     }),
     register: () => run('Registering your ML-DSA-87 key…', async () => {
       const { net } = await mods();
@@ -229,10 +237,16 @@ export default function Try() {
                                 <Button variant="secondary" onClick={steps.changes} disabled={!!busy || !note.trim()} data-act="try-changes"><RotateCcw /> Ask for changes</Button>
                               </div>
                             </div>
-                          ) : s.key === 'fund' ? (<>
-                            <Button onClick={steps.fund} disabled={!!busy} data-act="try-fund">{busy ? <Loader2 className="animate-spin" /> : <Droplets />} Send me 0.6 QOR</Button>
+                          ) : s.key === 'fund' ? (faucetBal != null && faucetBal < FAUCET_MIN ? (
+                            <div className="w-full space-y-2">
+                              <div className="rounded-lg border border-gold-500/30 bg-gold-500/[0.06] p-3 text-xs text-gold-100">The Sealwork demo faucet is running low. Use the QoreChain faucet link instead: paste your qor1 address there, and this step completes on its own when the QOR arrives.</div>
+                              <div className="flex flex-wrap gap-2"><Button asChild><a href={FAUCET} target="_blank" rel="noreferrer"><ExternalLink /> Use the QoreChain faucet</a></Button><Button variant="secondary" onClick={() => copy(acct.cosmos)}><Copy /> Copy my qor1 address</Button></div>
+                            </div>
+                          ) : (<>
+                            <Button onClick={steps.fund} disabled={!!busy || faucetBal == null} data-act="try-fund">{busy ? <Loader2 className="animate-spin" /> : <Droplets />} Send me 0.6 QOR</Button>
                             <Button variant="secondary" asChild><a href={FAUCET} target="_blank" rel="noreferrer"><ExternalLink /> QoreChain faucet</a></Button>
-                          </>) : (
+                            {faucetBal != null && <span className="self-center text-xs text-muted-foreground">demo faucet: {faucetBal.toFixed(1)} QOR left</span>}
+                          </>)) : (
                             <Button onClick={steps[s.key]} disabled={!!busy || (s.key !== 'create' && !acct)} data-act={`try-${s.key}`}>{busy ? <><Loader2 className="animate-spin" /> {busy}</> : <>{s.title} <ArrowRight /></>}</Button>
                           )}
                         </div>

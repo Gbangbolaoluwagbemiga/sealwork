@@ -215,6 +215,7 @@ Layout:
 - **Wallet-held keys stay in the wallet.** QoreX never exposes its post-quantum keys, so Sealwork derives its own encryption keys from a deterministic wallet signature over a fixed Sealwork message. It then binds them on chain with an ML-DSA-87 signature, so anyone can check that the key belongs to the address.
 - **Reads without history scans.** The public RPC caps `eth_getLogs` at 10,000 blocks, about three hours. The contract records which blocks hold each milestone's events and each key binding, and the app reads exactly those blocks, so jobs stay readable for weeks.
 - **Shared demo arbiter.** The registry is seeded with Ngozi, the testnet persona, so anyone can try disputes. Its keys are public: choose your own arbiter for anything real.
+- **Demo faucet.** Try-it-live guests are funded from a dedicated faucet account (`qor1y4e0n587xmaza57kh0vtj6vjssvjc2wn4qrq9v`), not from the personas. When it runs low, the page points to the QoreChain faucet instead, and `npm run evidence` flags it below 3 QOR. Top it up with `node scripts/faucet-setup.mjs`, or send it test QOR.
 - **Demo personas.** Their seed phrases ship in the web bundle on purpose, so anyone can try the full flow. They hold testnet QOR only.
 
 ## Credits

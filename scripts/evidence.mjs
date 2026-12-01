@@ -25,6 +25,13 @@ for (const [role, a] of Object.entries(DEP.demo || {})) {
   ok((await read('sealKeyHash', [a])) !== '0x' + '0'.repeat(64), `${role} has an ML-KEM-1024 key bound by an ML-DSA-87 signature`);
 }
 
+// the demo faucet that funds Try-it-live guests still has QOR (each guest costs about 0.72 QOR with gas)
+if (DEP.faucet?.qor) {
+  const r = await (await fetch(`https://api-testnet.qore.host/cosmos/bank/v1beta1/balances/${DEP.faucet.qor}`)).json();
+  const q = Number(r.balances?.find((b) => b.denom === 'uqor')?.amount ?? 0) / 1e6;
+  ok(q >= 3, `demo faucet ${DEP.faucet.qor} holds ${q.toFixed(2)} QOR (about ${Math.floor(q / 0.72)} guest runs left; top up below 3)`);
+}
+
 // every transaction linked in the e2e report succeeded
 const hashes = [...new Set(fs.readFileSync(new URL('../e2e-report.md', import.meta.url), 'utf8').match(/0x[0-9a-f]{64}/g) || [])];
 let good = 0;

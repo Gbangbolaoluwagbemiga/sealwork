@@ -64,6 +64,8 @@ export const PERSONAS = {
   client: { label: 'Ada, the client', mnemonic: import.meta.env.VITE_DEMO_CLIENT },
   freelancer: { label: 'Tunde, the designer', mnemonic: import.meta.env.VITE_DEMO_FREELANCER },
   arbiter: { label: 'Ngozi, the arbiter', mnemonic: import.meta.env.VITE_DEMO_ARBITER },
+  // the demo faucet that tops up Try-it-live guests (testnet QOR only)
+  faucet: { label: 'Sealwork demo faucet', mnemonic: import.meta.env.VITE_DEMO_FAUCET },
 };
 
 export async function connectPersona(role) {
