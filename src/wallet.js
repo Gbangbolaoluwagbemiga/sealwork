@@ -3,6 +3,7 @@
 //   { kind, name, evm, qor, signPq(text) -> 0x ML-DSA-87 signature, sealSecret() -> bytes, send({to,data,value}) -> receipt }
 import { createWalletClient, custom, toHex, hexToBytes } from 'viem';
 import { deriveUnifiedAccount, generateMnemonic } from '@qorechain/sdk';
+import { fromBech32 } from '@cosmjs/encoding';
 import { CHAIN_ID, qore, pub, evmSend, signPq, privBytes } from './net.js';
 import { SEAL_KEY_MESSAGE } from './core.js';
 
@@ -44,12 +45,16 @@ export async function connectQoreX(onStep = () => {}) {
   const key = await waitFor(q.native.getKey(CHAIN_ID), 30000, 'account');
   const qor = key.bech32Address;
   onStep('Approve your EVM address in QoreX…');
-  const [evm] = await waitFor(evmProvider.request({ method: 'eth_requestAccounts' }), 90000, 'EVM account');
+  const accounts = await waitFor(evmProvider.request({ method: 'eth_requestAccounts' }), 90000, 'EVM account');
+  // The post-quantum key is registered on the native account (qor1…). Its EVM twin has the same 20 bytes; prefer it.
+  const twin = '0x' + Array.from(fromBech32(qor).data, (b) => b.toString(16).padStart(2, '0')).join('');
+  const evm = accounts.find((a) => a.toLowerCase() === twin) || accounts[0];
+  const mismatch = evm.toLowerCase() !== twin;
   onStep('Switching QoreX to the QoreChain testnet…');
   try { await waitFor(evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }), 15000, 'network'); } catch { /* QoreX picks the lane itself */ }
   const wc = createWalletClient({ chain: qore, transport: custom(evmProvider), account: evm });
   return {
-    kind: 'qorex', name: key.name || 'QoreX', evm, qor,
+    kind: 'qorex', name: key.name || 'QoreX', evm, qor, twin, mismatch,
     async signPq(text) { return pqSignatureOf(await q.native.signArbitrary(CHAIN_ID, qor, text)); },
     async sealSecret() { return classicalOf(await q.native.signArbitrary(CHAIN_ID, qor, SEAL_KEY_MESSAGE)); },
     async send(tx) {

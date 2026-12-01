@@ -160,7 +160,7 @@ function IdentityPanel({ W, id, onChange }) {
       <span className="hidden h-12 w-12 place-items-center rounded-2xl bg-jade-500/10 ring-1 ring-jade-500/30 md:grid"><ShieldCheck className="h-6 w-6 text-jade-400" /></span>
       {!id ? <div className="col-span-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Reading your post-quantum identity…</div> : id.error ? <div className="col-span-3 text-sm text-red-300">{id.error}</div> : (
         <>
-          <Row ok={id.ready} title="ML-DSA-87 signing key" desc={id.ready ? 'Registered on QoreChain with proof of possession. The contract reads it from 0x0a02.' : 'Not registered yet. QoreX registers it with your first transfer: send yourself a little test QOR.'} />
+          <Row ok={id.ready} title="ML-DSA-87 signing key" desc={id.ready ? 'Registered on QoreChain with proof of possession. The contract reads it from 0x0a02.' : W.mismatch ? `QoreX is using the EVM account ${short(W.evm)}, but your key is registered on ${W.qor.slice(0, 10)}… (EVM ${short(W.twin)}). Select that account in QoreX’s EVM settings, then reconnect.` : 'Not registered yet. QoreX registers it with your first transfer: send yourself a little test QOR.'} />
           <Row ok={id.boundOk} title="ML-KEM-1024 encryption key" desc={id.boundOk ? 'Bound to your address by an ML-DSA-87 signature, verified on chain.' : 'Not bound yet. One signature derives your keys, a second binds them.'}>
             {!id.boundOk && id.ready && <Button size="sm" className="mt-3" onClick={bind} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Bind my encryption key</Button>}
           </Row>
