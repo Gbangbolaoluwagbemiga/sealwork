@@ -458,17 +458,19 @@ function PreviewCheck({ preview, criteria, milestone }) {
 function SignedPreview({ p, released }) {
   const [imgs, setImgs] = useState([]);   // [{src, ok}] for the shots, local or fetched and hash-checked
   const [big, setBig] = useState(null);
+  // live refreshes rebuild the preview object every 12 s; only react when its content changes
+  const key = p.local ? p.local.map((l) => l.url).join('|') : p.shots ? p.shots.map((x) => x.h).join('|') : (p.data || '').slice(0, 64);
   useEffect(() => {
     let on = true;
     if (p.local?.length) { setImgs(p.local.map((l) => ({ src: l.url, ok: null }))); return; }
     if (p.shots?.length) {
-      setImgs(p.shots.map(() => ({ src: null, ok: null })));
+      setImgs((cur) => (cur.length === p.shots.length && cur.every((c) => c.src) ? cur : p.shots.map(() => ({ src: null, ok: null }))));
       p.shots.forEach((sh, k) => verifiedShot(sh).then((src) => on && setImgs((x) => x.map((y, j) => (j === k ? { src, ok: true } : y)))).catch(() => on && setImgs((x) => x.map((y, j) => (j === k ? { src: null, ok: false } : y)))));
       return () => { on = false; };
     }
     setImgs(p.data?.startsWith?.('data:image/') ? [{ src: p.data, ok: null }] : []);
     return () => { on = false; };
-  }, [p]);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = imgs.length, total = p.total || shown;
   return (
     <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-black/20">

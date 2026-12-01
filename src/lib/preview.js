@@ -89,8 +89,15 @@ export async function finalizePreview(p) {
   return { ...rest, shots };
 }
 
-/** fetch a signed preview image and check it against the hash the freelancer signed */
-export async function verifiedShot(s) {
+/** fetch a signed preview image and check it against the hash the freelancer signed (cached by hash, so live
+ *  page refreshes don’t re-download or flicker) */
+const SHOT_CACHE = new Map();
+export function verifiedShot(s) {
+  if (!SHOT_CACHE.has(s.h)) SHOT_CACHE.set(s.h, fetchShot(s).catch((e) => { SHOT_CACHE.delete(s.h); throw e; }));
+  return SHOT_CACHE.get(s.h);
+}
+export const cachedShot = (h) => SHOT_CACHE.get(h);
+async function fetchShot(s) {
   if (!/^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i.test(s.u)) throw new Error('untrusted');
   const r = await fetch(s.u); const bytes = new Uint8Array(await r.arrayBuffer());
   if (keccak256(bytes) !== s.h) throw new Error('mismatch');
