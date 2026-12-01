@@ -9,7 +9,7 @@ import { Input, Label, Textarea } from '@/components/ui/input.jsx';
 import { Select } from '@/components/ui/select.jsx';
 import { Avatar } from '@/components/Avatar.jsx';
 import { useWallet } from '@/lib/wallet-context.jsx';
-import { ADDRESS, DEPLOY, ERC20_ABI, FUSD, LS, ZERO, eventsOf, money, sendTx, short, txUrl } from '@/lib/chain.js';
+import { abi, ADDRESS, DEPLOY, ERC20_ABI, FUSD, LS, ZERO, eventsOf, money, sendTx, short, txUrl } from '@/lib/chain.js';
 import { pub } from '@/net.js';
 import { go } from '@/lib/router.js';
 
@@ -37,6 +37,9 @@ export default function NewJob() {
     try {
       if (!isAddress(fl) || !isAddress(ar)) throw new Error('Enter valid 0x addresses for the freelancer and the arbiter.');
       if ([fl, ar].some((a) => a.toLowerCase() === W.evm.toLowerCase())) throw new Error('You can’t be the freelancer or the arbiter on your own job.');
+      const [flKey, arKey] = await Promise.all([fl, ar].map((a) => pub.readContract({ address: ADDRESS, abi, functionName: 'sealKeyHash', args: [getAddress(a)] })));
+      const unbound = [[flKey, 'freelancer'], [arKey, 'arbiter']].filter(([k]) => /^0x0+$/.test(k)).map(([, r]) => r);
+      if (unbound.length) throw new Error(`The ${unbound.join(' and the ')} hasn’t bound a Sealwork encryption key yet. Ask them to open Sealwork, connect QoreX and click “Bind my encryption key”, then try again.`);
       const usd = cur === 'usd';
       const amts = ms.map((m) => (usd ? parseUnits(m.amt || '0', 6) : parseEther(m.amt || '0')));
       if (amts.some((a) => a <= 0n)) throw new Error('Every milestone needs an amount.');

@@ -6,7 +6,11 @@ export async function buildPreview(file, { note = '', detail = true } = {}) {
   const base = { v: 1, name: file.name, type: file.type || '', size: file.size, note: note.trim().slice(0, 400), kind: 'none' };
   if (!detail) return base;
   try {
-    if (file.type.startsWith('image/')) return { ...base, kind: 'image', data: await thumb(file) };
+    if (file.type.startsWith('image/')) {
+      // the preview rides in calldata on every delivery: keep it under MAX_PREVIEW, shrinking until it fits
+      for (const [px, q] of [[240, 0.5], [180, 0.45], [128, 0.4]]) { const data = await thumb(file, px, q); if (data.length <= MAX_PREVIEW) return { ...base, kind: 'image', data }; }
+      return base;
+    }
     if (file.type.startsWith('text/') || TEXT.test(file.name)) {
       const lines = (await file.text()).split('\n');
       let data = lines.slice(0, 6).join('\n').slice(0, 320);
@@ -16,12 +20,14 @@ export async function buildPreview(file, { note = '', detail = true } = {}) {
   return base;
 }
 
-async function thumb(file) {
+export const MAX_PREVIEW = 24 * 1024;
+
+async function thumb(file, px = 240, quality = 0.5) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
     const w0 = img.naturalWidth || 600, h0 = img.naturalHeight || 600;
-    const k = Math.min(1, 240 / Math.max(w0, h0));
+    const k = Math.min(1, px / Math.max(w0, h0));
     const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d');
@@ -32,7 +38,7 @@ async function thumb(file) {
     g.fillStyle = 'rgba(0,0,0,0.28)'; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1;
     for (let y = -h; y <= h; y += Math.max(28, w / 6)) { g.fillText('SEALWORK PREVIEW', 0, y); g.strokeText('SEALWORK PREVIEW', 0, y); }
     g.restore();
-    return c.toDataURL('image/jpeg', 0.5);
+    return c.toDataURL('image/jpeg', quality);
   } finally { URL.revokeObjectURL(url); }
 }
 

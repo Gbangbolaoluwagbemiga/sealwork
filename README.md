@@ -120,8 +120,9 @@ What Sealwork protects, and what it does not:
   - In a dispute, the contract cannot see inside the K2 the freelancer seals to the arbiter, so it cannot check that it matches `keccak256(K2)`. The arbiter checks it off chain. If it does not match, or the work does not open, the arbiter rules against the freelancer.
   - The contract cannot judge quality. That is what the review window, the signed preview and the arbiter are for.
 - **Who you trust.**
-  - The arbiter is chosen by both sides when the job is created. They see the work only in a dispute, and only after the freelancer seals K2 to them.
+  - The client names the arbiter when they create the job, and the freelancer accepts that arbiter by delivering. They see the work only in a dispute, and only after the freelancer seals K2 to them.
   - The arbiter can split the money but cannot take it.
+  - **Collusion is the real trust assumption.** Once K2 is sealed to the arbiter in a dispute, a dishonest arbiter could pass the work to the client and rule against the freelancer anyway. So the freelancer has to trust the arbiter, and should only deliver against one they accept. For mainnet, the fixes are an arbiter both sides sign for at creation, or a panel that has to reach a threshold before anyone sees K2.
   - If the arbiter vanishes, the client gets a full refund after the ruling deadline.
 - **Classical transport.** The EVM transactions themselves are secp256k1-signed. The promises that matter (key binding, delivery receipt, ruling) also carry ML-DSA-87 signatures that the contract verifies, so they survive a quantum break of secp256k1.
 
