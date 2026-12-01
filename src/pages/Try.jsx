@@ -122,7 +122,7 @@ export default function Try() {
     }),
     deliver: () => run('Tunde is sealing the file to your key…', async () => {
       const { chain, wallet, C } = await mods();
-      const tunde = await wallet.connectPersona('freelancer');
+      const tunde = await wallet.connectPersona('freelancer', { confirm: false });
       const tid = await chain.identity(tunde);
       const id = BigInt(st.jobId);
       const [mine, arbKey, job] = await Promise.all([chain.recipientOf(acct.evm), chain.loadJob(id).then((j) => chain.recipientOf(j.arbiter)), chain.loadJob(id)]);
@@ -158,7 +158,7 @@ export default function Try() {
     }),
     claim: () => run('Tunde is claiming…', async () => {
       const { chain, wallet, C } = await mods();
-      const tunde = await wallet.connectPersona('freelancer');
+      const tunde = await wallet.connectPersona('freelancer', { confirm: false });
       const tid = await chain.identity(tunde);
       const job = await chain.loadJob(st.jobId);
       const last = job.events[0].findLast((e) => e.name === 'Delivered');

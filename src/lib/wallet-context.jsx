@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { detectQoreX } from './lite.js';
+import { WalletSheet } from '@/components/WalletSheet.jsx';
 // wallets and post-quantum crypto load on first connect, so the landing page stays light
 const heavy = () => Promise.all([import('../wallet.js'), import('./chain.js')]);
 
@@ -12,6 +13,12 @@ export function WalletProvider({ children }) {
   const [id, setId] = useState(null);
   const [qorex, setQorex] = useState(false);
   const [connecting, setConnecting] = useState(null);
+  const [req, setReq] = useState(null);
+  useEffect(() => { import('../wallet.js').then((w) => w.setConfirmer((r) => new Promise((res) => {
+    let autoOk = false; try { autoOk = sessionStorage.getItem('sw-autosign') === '1'; } catch { /* private mode */ }
+    if (autoOk) return res(true);
+    setReq({ ...r, res });
+  }))); }, []);
 
   // QoreX can inject late (locked, slow start, opened after the page): keep watching instead of checking once
   const redetect = useCallback(() => detectQoreX(4000).then((v) => { if (v) setQorex(true); return v; }), []);
@@ -51,5 +58,5 @@ export function WalletProvider({ children }) {
 
   const disconnect = useCallback(() => { setW(null); setId(null); }, []);
 
-  return <Ctx.Provider value={{ W, id, qorex, connecting, connect, disconnect, refreshIdentity, redetect }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ W, id, qorex, connecting, connect, disconnect, refreshIdentity, redetect }}>{children}<WalletSheet req={req} onDone={(ok) => { req?.res(ok); setReq(null); }} /></Ctx.Provider>;
 }

@@ -68,16 +68,26 @@ export const PERSONAS = {
   faucet: { label: 'Sealwork demo faucet', mnemonic: import.meta.env.VITE_DEMO_FAUCET },
 };
 
-export async function connectPersona(role) {
+// In-browser wallets (demo personas, guests) show a confirmation sheet before every signature and transaction,
+// like an extension would, so people see exactly what they sign. The sheet lives in wallet-context.jsx.
+let confirmer = null;
+export function setConfirmer(fn) { confirmer = fn; }
+async function ask(W, req) {
+  if (!W.confirm || !confirmer) return;
+  if (!(await confirmer({ wallet: W, ...req }))) throw new Error('You rejected the request in the wallet.');
+}
+
+export async function connectPersona(role, { confirm = true } = {}) {
   const p = PERSONAS[role];
   if (!p?.mnemonic) throw new Error('demo personas are not configured in this build');
   const a = await deriveUnifiedAccount(p.mnemonic, 0);
-  return {
-    kind: 'demo', role, name: p.label, evm: a.evm, qor: a.cosmos,
-    async signPq(text) { return signPq(a, text); },
+  const W = {
+    kind: 'demo', role, name: p.label, evm: a.evm, qor: a.cosmos, confirm,
+    async signPq(text) { await ask(W, { kind: 'sign', text }); return signPq(a, text); },
     async sealSecret() { return privBytes(a); },
-    async send(tx) { return evmSend(a, tx); },
+    async send(tx) { await ask(W, { kind: 'tx', tx }); return evmSend(a, tx); },
   };
+  return W;
 }
 
 /** the raw account behind a demo persona (the "demo bank" that tops up guest accounts on testnet) */
@@ -101,10 +111,11 @@ export async function guestAccount({ create = false } = {}) {
 }
 export async function connectGuest({ create = false } = {}) {
   const a = await guestAccount({ create });
-  return {
-    kind: 'guest', role: 'guest', name: 'Guest', evm: a.evm, qor: a.cosmos, account: a,
-    async signPq(text) { return signPq(a, text); },
+  const W = {
+    kind: 'guest', role: 'guest', name: 'Guest', evm: a.evm, qor: a.cosmos, account: a, confirm: true,
+    async signPq(text) { await ask(W, { kind: 'sign', text }); return signPq(a, text); },
     async sealSecret() { return privBytes(a); },
-    async send(tx) { return evmSend(a, tx); },
+    async send(tx) { await ask(W, { kind: 'tx', tx }); return evmSend(a, tx); },
   };
+  return W;
 }
