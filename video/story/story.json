@@ -1,0 +1,15 @@
+{
+  "voice": { "name": "Daniel", "rate": 170 },
+  "scenes": [
+    { "id": "meet", "text": "Ada runs a bakery. Tunde designs brands. She needs a logo." },
+    { "id": "standoff", "text": "But who goes first? If Tunde sends the files, Ada might never pay. If Ada pays first, Tunde might never deliver." },
+    { "id": "middle", "text": "So platforms step in. They hold the money, read the files, and take a cut." },
+    { "id": "quantum", "text": "And there's a bigger threat. Anything on a public chain today can be harvested now, and decrypted later, by quantum computers." },
+    { "id": "twist", "text": "So we asked: what if getting paid was the key?" },
+    { "id": "seal", "text": "With Sealwork, Tunde's work is locked with two keys. One is sealed to Ada with post-quantum encryption. The other stays hidden on chain." },
+    { "id": "unlock", "text": "Ada can't open it yet. When she accepts, Tunde reveals the second key to get paid, and that same transaction unlocks her files." },
+    { "id": "attack", "text": "And on Q-Day, attackers get nothing. The files stay sealed, and forged signatures are refused on chain." },
+    { "id": "live", "text": "It's live on the QoreChain testnet today, with real transactions.", "speak": "It's live on the Qore Chain testnet today, with real transactions." },
+    { "id": "end", "text": "Sealwork. Get paid the moment they unlock it." }
+  ]
+}

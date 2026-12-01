@@ -52,3 +52,20 @@ Same process: record `video/voice/P01.m4a` … `P10.m4a`, then run `<venv>/bin/p
 | P08 | Phone: Marketplace | It's a full marketplace: a job board, applications signed with post-quantum keys, an arbiter registry, and deadlines, so funds never get stuck. |
 | P09 | Phone: Q-Day test | And we attacked it on the live network, assuming classical keys are broken. Every attack was refused. |
 | P10 | Slide: close | Sealwork. Get paid the moment they unlock it. Try it live today. |
+
+## X video (animated story, ~77 s)
+
+Record `video/voice/S_<id>.m4a` for each line below (for example `S_meet.m4a`). Then rebuild the voice and the film: run the voice step in `video/story/build.py`'s header, or ask me to. Output: `video/out/sealwork-story.mp4`.
+
+| ID | Scene | Line |
+|---|---|---|
+| S_meet | Ada and Tunde meet | Ada runs a bakery. Tunde designs brands. She needs a logo. |
+| S_standoff | “Who goes first?” | But who goes first? If Tunde sends the files, Ada might never pay. If Ada pays first, Tunde might never deliver. |
+| S_middle | The platform middleman | So platforms step in. They hold the money, read the files, and take a cut. |
+| S_quantum | Harvest now, Q-Day | And there's a bigger threat. Anything on a public chain today can be harvested now, and decrypted later, by quantum computers. |
+| S_twist | “What if getting paid was the key?” | So we asked: what if getting paid was the key? |
+| S_seal | Two keys: K1 to Ada, K2 on chain | With Sealwork, Tunde's work is locked with two keys. One is sealed to Ada with post-quantum encryption. The other stays hidden on chain. |
+| S_unlock | Accept → paid + unlocked | Ada can't open it yet. When she accepts, Tunde reveals the second key to get paid, and that same transaction unlocks her files. |
+| S_attack | Attackers refused | And on Q-Day, attackers get nothing. The files stay sealed, and forged signatures are refused on chain. |
+| S_live | Real app montage | It's live on the QoreChain testnet today, with real transactions. |
+| S_end | End card | Sealwork. Get paid the moment they unlock it. |
