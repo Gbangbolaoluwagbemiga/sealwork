@@ -29,7 +29,7 @@ def sync_map(rec, video):
     # dropped (an idle background window may skip that frame) is simply left out
     pairs, off, used = [], (hits[0] - pulses[0]) if hits else 0, set()
     for a in pulses:
-        cand = [(abs(h - (a + off)), k, h) for k, h in enumerate(hits) if k not in used and abs(h - (a + off)) < 6]
+        cand = [(abs(h - (a + off)), k, h) for k, h in enumerate(hits) if k not in used and abs(h - (a + off)) < 12]
         if not cand: print(f'{os.path.basename(video)}: pulse at {a:.1f}s not found, skipped'); continue
         _, k, h = min(cand); used.add(k); pairs.append((a, h)); off = h - a
     if len(pairs) < 2 or len(pairs) < len(pulses) - 1: raise SystemExit(f'{video}: found {len(hits)} sync pulses, expected {len(pulses)}')
@@ -48,6 +48,13 @@ def sync_map(rec, video):
 REC = {}; SRC = {}
 for name in ('landing', 'ada', 'tunde'):
     m = sync_map(json.load(open(f'{R}/{name}.json')), f'{R}/{name}.webm'); REC.update(m); SRC.update({k: f'{R}/{name}.webm' for k in m})
+# hand fixes where heavy in-browser crypto stalled a window's screencast and the linear sync drifts inside a scene:
+# video/build/desk/fixes.json, e.g. {"L14b": {"end": 5.5, "nocuts": true}} (seconds added to the scene end)
+FIX = json.load(open(f'{R}/fixes.json')) if os.path.exists(f'{R}/fixes.json') else {}
+for k, fx in FIX.items():
+    if k in REC:
+        REC[k]['end'] += fx.get('end', 0); REC[k]['start'] += fx.get('start', 0)
+        if fx.get('nocuts'): REC[k]['cuts'] = []
 WIN = {l['id']: l.get('win') for l in SCRIPT['lines']}
 EXE = os.environ.get('CHROME')
 SPEED = 1.2
