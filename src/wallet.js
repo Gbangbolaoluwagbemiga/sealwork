@@ -43,7 +43,9 @@ export async function connectQoreX(onStep = () => {}) {
   const evmProvider = q.evm || window.__qorexEvm;
   if (!evmProvider) throw new Error('QoreX did not expose its EVM provider.');
   onStep('Approve Sealwork in QoreX…');
-  await waitFor(q.native.enable(CHAIN_ID), 90000, 'connection');
+  // enable() can stay silent once the site is already allowed (or on a coin-60 account); it only unlocks the
+  // native lane, which signing asks for again anyway, so don't hold the connection hostage to it
+  await waitFor(q.native.enable(CHAIN_ID), 8000, 'connection').catch(() => {});
   onStep('Approve your EVM address in QoreX…');
   const accounts = await waitFor(evmProvider.request({ method: 'eth_requestAccounts' }), 90000, 'EVM account');
   // getKey can stall when QoreX's active account is an Ethereum (coin 60) one. It is optional: such an account's
