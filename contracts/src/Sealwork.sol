@@ -65,6 +65,9 @@ contract Sealwork {
     mapping(uint256 => string) public titles;
     mapping(uint256 => uint64) public createdBlock;
     mapping(uint256 => mapping(uint256 => uint64[])) internal msBlocks;
+    /// when each milestone went to the arbiter; the arbiter has RULING_FACTOR review windows to rule
+    mapping(uint256 => mapping(uint256 => uint64)) public disputedAt;
+    uint64 public constant RULING_FACTOR = 2;
 
     event SealKeyBound(address indexed account, bytes32 indexed keyHash, bytes recipient);
     event JobCreated(uint256 indexed id, address indexed client, address indexed freelancer, address arbiter, address token, uint256 total, bytes32 terms, string title);
@@ -76,6 +79,7 @@ contract Sealwork {
     event Ruled(uint256 indexed id, uint256 indexed milestone, uint16 freelancerBps, uint256 refunded);
     event KeyReleased(uint256 indexed id, uint256 indexed milestone, bytes32 keyPart, uint256 paid);
     event Refunded(uint256 indexed id, uint256 indexed milestone, uint256 amount);
+    event ArbiterTimedOut(uint256 indexed id, uint256 indexed milestone, uint256 amount);
 
     error NotParty();
     error BadState();
@@ -194,6 +198,7 @@ contract Sealwork {
     function dispute(uint256 id, uint256 m, string calldata reason) external {
         Milestone storage s = _reviewing(id, m);
         s.state = State.Disputed;
+        disputedAt[id][m] = uint64(block.timestamp);
         _mark(id, m);
         emit Disputed(id, m, reason);
     }
@@ -259,7 +264,29 @@ contract Sealwork {
         _pay(j.token, j.client, s.amount);
     }
 
+    /// The arbiter never ruled: after the ruling window the client takes the milestone back in full and the
+    /// freelancer keeps the work (K2 was never revealed). Both sides end where they started. A split would force the
+    /// freelancer to reveal K2 for part of the price, handing over all of the work. The arbiter can still rule late,
+    /// until the client uses this exit.
+    function refundUnruled(uint256 id, uint256 m) external nonReentrant {
+        Job storage j = jobs[id];
+        if (msg.sender != j.client) revert NotParty();
+        Milestone storage s = milestones[id][m];
+        if (s.state != State.Disputed) revert BadState();
+        if (block.timestamp <= ruleBy(id, m)) revert TooEarly();
+        s.state = State.Refunded;
+        _mark(id, m);
+        emit ArbiterTimedOut(id, m, s.amount);
+        _pay(j.token, j.client, s.amount);
+    }
+
     // ------------------------------------------------------------------ views
+
+    /// the moment after which an unruled dispute can be refunded (0 if never disputed)
+    function ruleBy(uint256 id, uint256 m) public view returns (uint64) {
+        uint64 d = disputedAt[id][m];
+        return d == 0 ? 0 : d + RULING_FACTOR * jobs[id].review;
+    }
 
     function jobsOf(address account) external view returns (uint256[] memory) { return jobsOf_[account]; }
 

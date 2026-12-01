@@ -32,12 +32,13 @@ for (const a of [client, dev, arb]) {
 if (process.argv.includes('--setup')) process.exit(0);
 
 // 2. deploy once
-let address = fs.existsSync(DEP) ? JSON.parse(fs.readFileSync(DEP)).Sealwork : null;
+const prevDep = fs.existsSync(DEP) ? JSON.parse(fs.readFileSync(DEP)) : null;
+let address = process.argv.includes('--redeploy') ? null : prevDep?.Sealwork;
 if (!address || (await Q.pub.getCode({ address })) === undefined) {
   const rc = await Q.evmSend(dep, { data: encodeDeployData({ abi, bytecode: ART.bytecode.object, args: ['qorechain-diana'] }), gas: 6_000_000n });
   address = rc.contractAddress;
   fs.mkdirSync(new URL('../deployments/', import.meta.url), { recursive: true });
-  fs.writeFileSync(DEP, JSON.stringify({ chainId: 9800, network: 'qorechain-diana', Sealwork: address, deployTx: rc.transactionHash, block: Number(rc.blockNumber) }, null, 2));
+  fs.writeFileSync(DEP, JSON.stringify({ chainId: 9800, network: 'qorechain-diana', Sealwork: address, deployTx: rc.transactionHash, block: Number(rc.blockNumber), ...(prevDep?.Sealwork && prevDep.Sealwork !== address ? { previous: [prevDep.Sealwork, ...(prevDep.previous || [])] } : {}) }, null, 2));
   say(`deployed Sealwork at ${address} ${tx(rc.transactionHash)}`);
 } else say(`Sealwork at ${address}`);
 
@@ -91,10 +92,11 @@ say(`job ${id} created, ${useUsd ? '250 fUSD' : '1 QOR'} escrowed ${tx(rc.transa
 
 // 5. milestone 0: deliver, accept, claim (payment and key in one transaction), client opens the file
 const file = { name: 'brand-kit-v1.txt', type: 'text/plain', bytes: new TextEncoder().encode('Sealwork e2e deliverable: logo.svg, palette.pdf, usage-guide.md\n'.repeat(40)) };
-const deliverIt = async (m, f) => {
+const previewFor = (f, note) => ({ v: 1, name: f.name, type: f.type, size: f.bytes.length, note, kind: 'text', data: new TextDecoder().decode(f.bytes).split('\n').slice(0, 2).join('\n') });
+const deliverIt = async (m, f, note = 'Logo files and the palette, as listed in the brief.') => {
   const ms = await read('getMilestones', [id]);
   const version = ms[m].deliveries + 1;
-  const d = await C.sealDelivery(f, { client: rcp('client'), arbiter: rcp('arbiter'), self: rcp('freelancer') }, { jobId: Number(id), milestone: m, version });
+  const d = await C.sealDelivery(f, { client: rcp('client'), arbiter: rcp('arbiter'), self: rcp('freelancer') }, { jobId: Number(id), milestone: m, version }, previewFor(f, note));
   const sig = Q.signPq(dev, await read('deliveryText', [id, BigInt(m), version, d.delivery, d.keyCommit]));
   const r = await call(dev, 'deliver', [id, BigInt(m), C.toHex(d.envelope), C.toHex(d.ciphertext), d.keyCommit, sig]);
   say(`milestone ${m} delivered (v${version}): ${d.ciphertext.length} B ciphertext + ${d.envelope.length} B ML-KEM envelope in the event log, receipt signed with ML-DSA-87 ${tx(r.transactionHash)} (gas ${r.gasUsed})`);
@@ -108,6 +110,7 @@ const deliverIt2 = async (jid) => {
 };
 const d0 = await deliverIt(0, file);
 const ev0 = events(d0.rc).find((e) => e.eventName === 'Delivered').args;
+{ const p = C.previewOf(ev0.envelope); say(`client reads the signed public preview: "${p.name}", ${p.size} B, first lines shown, covered by the ML-DSA-87 receipt over delivery ${ev0.delivery.slice(0, 10)}…`); }
 // the client can see a hash-bound delivery but cannot open it yet
 let early = false;
 try { await C.openDelivery({ envelope: ev0.envelope, ciphertext: ev0.ciphertext, keyPart: '0x' + '00'.repeat(32), keys: keysOf.client, ctx: { jobId: Number(id), milestone: 0, version: 1 } }); early = true; } catch {}
@@ -140,6 +143,14 @@ say(`arbiter ruled 70% to the freelancer, ML-DSA-87 signature verified on chain;
 rc = await call(dev, 'claim', [id, 1n, C.openOwnK2(ev1.envelope, keysOf.freelancer)]);
 say(`freelancer claimed the 70% by releasing K2 ${tx(rc.transactionHash)}`);
 
+// 6b. an arbiter who never rules: open a dispute now, reclaim after the ruling window (2 x a 60 s review) at the end
+rc = await call(client, 'createJob', ['0x0000000000000000000000000000000000000000', dev.evm, arb.evm, [parseEther('0.1')], [now + 86400n], 60n, brief, 'Absent arbiter'], parseEther('0.1'));
+const id3 = events(rc).find((e) => e.eventName === 'JobCreated').args.id;
+await deliverIt2(id3);
+rc = await call(client, 'dispute', [id3, 0n, 'testing an arbiter who never rules']);
+say(`job ${id3}: client disputed, and the arbiter will stay silent ${tx(rc.transactionHash)}`);
+const ruleBy3 = Number(await read('ruleBy', [id3, 0n]));
+
 // 7. attacks the contract must refuse (simulated, so nothing is spent); each must fail for the stated reason
 const attempt = async (label, fn, args, account, want) => {
   try { await Q.pub.simulateContract({ address, abi, functionName: fn, args, account }); say(`${label}: ACCEPTED (bad)`); }
@@ -160,9 +171,19 @@ await attempt('a stranger accepting someone else\'s delivery', 'accept', [id2, 0
 const fair = Q.signPq(arb, await read('rulingText', [id2, 0n, d2.delivery, 5000]));
 rc = await call(arb, 'rule', [id2, 0n, 5000, fair]);
 say(`the honest 50/50 ruling on job ${id2} went through ${tx(rc.transactionHash)}`);
+await attempt('the client reclaiming before the arbiter\'s deadline', 'refundUnruled', [id3, 0n], client.evm, 'TooEarly');
 await attempt('claiming with a guessed key', 'claim', [id2, 0n, keccak256('0x01')], dev.evm, 'WrongKey');
 rc = await call(dev, 'claim', [id2, 0n, d2.keyPart]);
 say(`freelancer claimed its 50% with the real key ${tx(rc.transactionHash)}`);
+
+{
+  const wait = ruleBy3 - Math.floor(Date.now() / 1000) + 8;
+  if (wait > 0) { console.log(`waiting ${wait}s for the ruling deadline…`); await new Promise((ok) => setTimeout(ok, wait * 1000)); }
+  rc = await call(client, 'refundUnruled', [id3, 0n]);
+  const t = events(rc).find((e) => e.eventName === 'ArbiterTimedOut').args;
+  say(`job ${id3}: the arbiter missed the ruling deadline, the client took back ${formatEther(t.amount)} QOR and K2 was never revealed ${tx(rc.transactionHash)}`);
+  await attempt(`the freelancer claiming job ${id3} after the timeout`, 'claim', [id3, 0n, keccak256('0x01')], dev.evm, 'BadState');
+}
 
 const depj = JSON.parse(fs.readFileSync(DEP));
 depj.demo = { client: client.evm, freelancer: dev.evm, arbiter: arb.evm };

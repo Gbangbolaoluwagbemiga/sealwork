@@ -17,4 +17,12 @@ assert.equal(await C.tryWithoutK1({ ciphertext: d.ciphertext, keyPart: d.keyPart
 await assert.rejects(C.openDelivery({ envelope: d.envelope, ciphertext: d.ciphertext, keyPart: d.keyPart, keys: client, ctx: { ...ctx, version: 2 } }));
 const s1 = C.sealKeysFrom(C.seedFromSecret(new Uint8Array(64).fill(7))), s2 = C.sealKeysFrom(C.seedFromSecret(new Uint8Array(64).fill(7)));
 assert.deepEqual(C.recipientBytes(s1), C.recipientBytes(s2));
-console.log('core: all checks pass (client opens, arbiter opens with K2, outsider cannot, K2 alone cannot, version bound, keys re-derive)');
+// the signed public preview rides in the envelope, so the delivery hash covers it
+const pv = { v: 1, name: file.name, size: file.bytes.length, kind: 'text', data: 'first line' };
+const dp = await C.sealDelivery(file, { client: rc, arbiter: C.recipientFromBytes(C.recipientBytes(arbiter)), self: C.recipientFromBytes(C.recipientBytes(dev)) }, ctx, pv);
+assert.deepEqual(C.previewOf(dp.envelope), pv);
+assert.equal(C.previewOf(d.envelope), null);
+assert.equal(dp.delivery, C.deliveryHash(dp.envelope, dp.ciphertext));
+const opp = await C.openDelivery({ envelope: dp.envelope, ciphertext: dp.ciphertext, keyPart: dp.keyPart, keys: client, ctx });
+assert.equal(opp.name, file.name);
+console.log('core: all checks pass (client opens, arbiter opens with K2, outsider cannot, K2 alone cannot, version bound, keys re-derive, signed preview round-trips)');

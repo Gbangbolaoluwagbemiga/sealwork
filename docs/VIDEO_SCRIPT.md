@@ -1,57 +1,70 @@
 # Sealwork: 3-minute demo script
 
-Record https://sealwork-pq.vercel.app at 1280×800 or larger. Use the persona switcher (Ada / Tunde / Ngozi) in the top right. Set the job's review window to 5 minutes. Rough timings are in brackets.
+Record https://sealwork-pq.vercel.app at 1280×800 or larger.
+
+- Switch between personas with the **Ada / Tunde / Ngozi** pill in the top bar.
+- Keep the demo job's review window at **5 minutes**.
+- Have a small image ready (under 96 KB), such as a logo PNG.
+
+Rough timings are in brackets.
 
 ## 0:00–0:20 · The problem (landing page)
 
-> "Freelancing has a trust problem. If the client gets the files first, they can walk away without paying. If the freelancer gets paid first, they can deliver rubbish. And anything we put on a public chain today can be harvested now and decrypted later, once quantum computers arrive. Sealwork fixes both: getting paid *is* what unlocks the work."
+- Let the hero animation play, then scroll slowly past "How it works".
 
-## 0:20–0:45 · Ada funds a job
+> "Freelancing has a trust problem. If the client gets the files first, they can walk away without paying. If the freelancer gets paid first, they can deliver rubbish. And anything on a public chain today can be harvested now and decrypted later, once quantum computers arrive. Sealwork fixes both: getting paid *is* what unlocks the work."
 
-- Click **Ada, the client**. Point at the identity card: **ML-DSA-87 registered**, and **ML-KEM-1024 key bound, same key in the QoreChain KEM registry**.
+## 0:20–0:40 · Ada funds a job
+
+- Click **Try the live demo**, then **Enter as Ada**.
+- Point at the identity panel: **ML-DSA-87 signing key** registered, and **ML-KEM-1024 encryption key** bound and in the KEM registry.
 - Click **New job**, keep the demo values and click **Fund escrow**.
 
 > "Every party has a post-quantum identity: an ML-DSA-87 signing key, and an ML-KEM-1024 encryption key published in QoreChain's registry. Ada escrows two milestones."
 
-## 0:45–1:15 · Tunde delivers, sealed
+## 0:40–1:10 · Tunde delivers, sealed, with a signed preview
 
-- Switch to **Tunde** and drop a file on milestone 1.
+- Switch to **Tunde** and drop the image on milestone 1.
+- The preview panel appears, with the watermarked thumbnail. Type a short note and click **Seal and deliver**.
 - Open **What is on chain for this delivery**.
 
-> "Tunde's browser encrypts the work. Half of the key is sealed with ML-KEM-1024 to Ada and the arbiter. The other half is only committed to on chain. His delivery receipt is signed with ML-DSA-87, and the contract verifies that signature itself, with QoreChain's pqcVerify precompile."
+> "Tunde's browser encrypts the work. Half of the key is sealed with ML-KEM-1024 to Ada and the arbiter. The other half is only committed to on chain. Ada still gets something to judge: a watermarked preview that Tunde signs with ML-DSA-87, together with the delivery. The contract verifies that signature itself, with QoreChain's pqcVerify precompile."
 
-## 1:15–1:35 · Ada can't cheat
+## 1:10–1:30 · Ada can judge it, but can't take it
 
-- Switch to **Ada** and click **Try to open it now**. It stays locked.
-
-> "Ada has her half of the key, but the work stays locked. She can't take the files and run."
-
+- Switch to **Ada**. Point at the signed preview.
+- Click **Try to open it now**. The lock shakes and the work stays sealed.
 - Click **Accept**.
 
-## 1:35–2:00 · Pay = unlock
+> "Ada sees enough to judge it, never enough to use it. She holds her half of the key, but the work stays locked."
+
+## 1:30–1:55 · Pay = unlock
 
 - Switch to **Tunde** and click **Claim … and unlock the work**.
-- Switch to **Ada** and click **Open the delivered work**. The file appears; click Download.
+- Switch to **Ada** and click **Open the delivered work**. The full image opens, marked **Matches the preview the freelancer signed**.
 
-> "Tunde gets paid by revealing the second half of the key, in the same transaction that lets Ada open the work. Neither can walk away with both."
+> "Tunde gets paid by revealing the second half of the key, in the same transaction that lets Ada open the work. And the app checks the file against the preview he signed."
 
-## 2:00–2:35 · A dispute, judged with post-quantum signatures
+## 1:55–2:30 · A dispute, judged with post-quantum signatures
 
-This part is pre-recorded, or done live on milestone 2:
+Do this live on milestone 2, or pre-record it and cut it in:
 
-- Tunde delivers.
-- Ada clicks **Dispute** and gives a reason.
-- Tunde clicks **Seal the key half to the arbiter**.
-- Switch to **Ngozi**, click **Open the disputed work**, set the slider to 60% and click **Sign ruling**.
+1. Tunde delivers.
+2. Ada clicks **Dispute** and gives a reason.
+3. Tunde clicks **Seal the key half to the arbiter**.
+4. Switch to **Ngozi** and click **Open the disputed work**.
+5. Set the slider and click **Sign ruling with ML-DSA-87**.
 
-> "If they disagree, the arbiter gets the key sealed to her own ML-KEM key, opens the work and signs a split with ML-DSA-87. The contract checks her signature, refunds Ada's share, and Tunde still has to release the key to collect his."
+> "If they disagree, the arbiter gets the key sealed to her own ML-KEM key, opens the work and signs a split with ML-DSA-87. The contract checks her signature and refunds Ada's share, and Tunde still has to release the key to collect his. If the arbiter never rules, Ada can take everything back after a deadline. No money gets stuck."
 
-## 2:35–2:55 · Harvest now, decrypt never
+## 2:30–2:52 · Harvest now, decrypt never
 
-- Open **#/proof**.
+- Open **Live proof** in the top bar.
 
-> "The encrypted work lives in the public event log, exactly what a quantum attacker would harvest. After payment, the second key half is public too. This page tries to decrypt with everything public, and fails, because the other half is under ML-KEM-1024."
+> "The encrypted work lives in the public event log, exactly what a quantum attacker would harvest. After payment, the second key half is public too. This page tries to decrypt with everything public, and fails."
 
-## 2:55–3:00 · Close
+- Scroll the landing page's **We attacked it on the live network** list for a second.
 
-> "Sealwork. Post-quantum escrow where getting paid is what unlocks the work. Live on the QoreChain testnet, with every step linked in the README."
+## 2:52–3:00 · Close
+
+> "Sealwork. Post-quantum escrow where getting paid is what unlocks the work. Live on the QoreChain testnet, no server, every step linked in the README."

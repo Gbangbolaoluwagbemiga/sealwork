@@ -1,23 +1,16 @@
 // Contract reads, event lookups and key handling for the app. The cryptography lives in ../core.js,
 // QoreChain plumbing in ../net.js, wallets in ../wallet.js.
-import { encodeFunctionData, decodeEventLog, formatEther, formatUnits, keccak256 } from 'viem';
-import ART from '../../contracts/out/Sealwork.sol/Sealwork.json';
-import DEP from '../../deployments/testnet.json';
+import { encodeFunctionData, decodeEventLog, formatEther, formatUnits, hexToBytes, keccak256 } from 'viem';
 import * as C from '../core.js';
 import { pub, kemKeyOf, FUSD, ERC20_ABI, scopeWindowsTo } from '../net.js';
 
-export const abi = ART.abi;
-export const ADDRESS = DEP.Sealwork;
-export const DEPLOY = DEP;
-export const EXPLORER = 'https://explore.qore.network';
+import { abi, ADDRESS, DEPLOY, EXPLORER, txUrl, addrUrl, short } from './lite.js';
+export { abi, ADDRESS, DEPLOY, EXPLORER, txUrl, addrUrl, short };
 export const ZERO = '0x0000000000000000000000000000000000000000';
 export const STATE = ['None', 'Open', 'Delivered', 'Accepted', 'Disputed', 'Ruled', 'Paid', 'Refunded'];
 export { FUSD, ERC20_ABI };
 scopeWindowsTo([ADDRESS]);
 
-export const txUrl = (h) => `${EXPLORER}/tx/${h}`;
-export const addrUrl = (a) => `${EXPLORER}/address/${a}`;
-export const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '');
 export const isUsd = (token) => !!token && token.toLowerCase() === FUSD.toLowerCase();
 export const money = (token, v) => (isUsd(token) ? `${Number(formatUnits(v, 6)).toLocaleString(undefined, { maximumFractionDigits: 2 })} fUSD` : `${Number(formatEther(v)).toLocaleString(undefined, { maximumFractionDigits: 4 })} QOR`);
 
@@ -97,11 +90,23 @@ export async function identity(W, { derive = false } = {}) {
 export async function bindKey(W, keys) {
   const r = C.recipientBytes(keys);
   const text = await read('sealKeyText', [keccak256(r)]);
-  const sig = await W.signPq(text);
+  const sig = await signChecked(W, text);
   return sendTx(W, 'bindSealKey', [C.toHex(r), sig]);
 }
 
 export async function stats() {
   const n = Number(await read('jobCount'));
   return { jobs: n };
+}
+
+// QoreSign checks every ML-DSA-87 signature in the browser before it is sent, against the key the chain holds for the
+// signer (precompile 0x0a02): a wrong key or a bad signature is caught here, for free, instead of as a reverted tx.
+const KEY_ABI = [{ type: 'function', name: 'pqcKeyStatus', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'bool' }, { type: 'uint8' }, { type: 'bytes' }, { type: 'bool' }] }];
+export async function signChecked(W, text) {
+  const [sig, status, qs] = await Promise.all([W.signPq(text), pub.readContract({ address: '0x0000000000000000000000000000000000000a02', abi: KEY_ABI, functionName: 'pqcKeyStatus', args: [W.evm] }), import('@qorechain/qoresign')]);
+  const [registered, , pk] = status;
+  if (!registered) throw new Error('No ML-DSA-87 key registered for this address yet.');
+  const ok = qs.pqVerify(hexToBytes(pk), qs.messagePqSignBytes('qorechain-diana', text), hexToBytes(sig));
+  if (!ok) throw new Error('Your wallet’s ML-DSA-87 signature does not verify against the key registered on chain (checked with QoreSign before sending). Nothing was sent.');
+  return sig;
 }

@@ -5,10 +5,11 @@ import { useHashRoute } from './lib/router.js';
 import { Navbar } from './components/Navbar.jsx';
 import { Footer } from './components/Footer.jsx';
 import Landing from './pages/Landing.jsx';
-import AppHome from './pages/AppHome.jsx';
-import NewJob from './pages/NewJob.jsx';
-import JobPage from './pages/Job.jsx';
-import Proof from './pages/Proof.jsx';
+import { lazy, Suspense } from 'react';
+const AppHome = lazy(() => import('./pages/AppHome.jsx'));
+const NewJob = lazy(() => import('./pages/NewJob.jsx'));
+const JobPage = lazy(() => import('./pages/Job.jsx'));
+const Proof = lazy(() => import('./pages/Proof.jsx'));
 
 function Routes() {
   const path = useHashRoute();
@@ -26,7 +27,7 @@ function Routes() {
         <div className="absolute top-[40%] left-[-15%] h-[520px] w-[520px] rounded-full bg-violet-500/[0.07] blur-[120px]" />
       </div>
       <Navbar app={app} />
-      <main>{page}</main>
+      <main><Suspense fallback={<div className="grid place-items-center py-40"><div className="h-8 w-8 animate-spin rounded-full border-2 border-gold-500/30 border-t-gold-500" /></div>}>{page}</Suspense></main>
       <Footer />
     </div>
   );

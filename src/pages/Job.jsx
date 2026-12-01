@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Download, ExternalLink, FileLock2, FileUp, Gavel, KeyRound, Loader2, Lock, MessageSquareWarning, PenLine, RefreshCw, ShieldCheck, Unlock, Undo2 } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Clock, Download, Eye, ExternalLink, FileLock2, FileText, FileUp, Gavel, KeyRound, Loader2, Lock, MessageSquareWarning, PenLine, RefreshCw, ShieldCheck, Unlock, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.jsx';
 import { Badge } from '@/components/ui/badge.jsx';
@@ -11,10 +11,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion.jsx';
 import { Avatar } from '@/components/Avatar.jsx';
 import { useWallet } from '@/lib/wallet-context.jsx';
-import { LS, STATE, eventsOf, loadJob, money, read, recipientOf, roleIn, sendTx, short, txUrl } from '@/lib/chain.js';
+import { LS, STATE, signChecked, eventsOf, loadJob, money, read, recipientOf, roleIn, sendTx, short, txUrl } from '@/lib/chain.js';
 import * as C from '@/core.js';
 import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
+import { buildPreview, fmtBytes } from '@/lib/preview.js';
 
 const fmtLeft = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`);
 const useNow = () => { const [n, setN] = useState(() => Math.floor(Date.now() / 1000)); useEffect(() => { const t = setInterval(() => setN(Math.floor(Date.now() / 1000)), 1000); return () => clearInterval(t); }, []); return n; };
@@ -98,6 +99,7 @@ const EVENT_UI = {
   Ruled: { icon: Gavel, c: 'text-violet-400', t: (a, tok) => `Ruling: ${Number(a.freelancerBps) / 100}% to the freelancer · ML-DSA-87 verified · ${money(tok, a.refunded)} refunded` },
   KeyReleased: { icon: Unlock, c: 'text-jade-400', t: (a, tok) => `Paid ${money(tok, a.paid)} and released K2 ${a.keyPart.slice(0, 10)}…` },
   Refunded: { icon: Undo2, c: 'text-zinc-400', t: (a, tok) => `Refunded ${money(tok, a.amount)}` },
+  ArbiterTimedOut: { icon: Clock, c: 'text-zinc-400', t: (a, tok) => `The arbiter missed the ruling deadline: ${money(tok, a.amount)} back to the client, the work stays sealed` },
 };
 
 function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
@@ -116,21 +118,24 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
   const [ask, setAsk] = useState(null);
   const [bps, setBps] = useState([50]);
   const fired = useRef(false);
+  const [ruleBy, setRuleBy] = useState(0);
+  useEffect(() => { if (st === 'Disputed') read('ruleBy', [job.id, BigInt(i)]).then((t) => setRuleBy(Number(t))).catch(() => {}); }, [st, job.id, i]);
+  const preview = last ? C.previewOf(last.args.envelope) : null;
   useEffect(() => { if (st === 'Delivered' && left <= 0 && !fired.current) { fired.current = true; setTimeout(reload, 1500); } }, [st, left, reload]);
 
   const run = async (label2, fn) => { setBusy(label2); try { await fn(); await reload(); } catch (e) { console.error(e); toast.error('That didn’t go through', { description: e.shortMessage || e.message }); } finally { setBusy(''); } };
   const need = () => { if (!keys) throw new Error('Bind your encryption key first (on the jobs page).'); };
   const done = (title, rc, description) => toast.success(title, { description, action: rc ? { label: 'View tx', onClick: () => window.open(txUrl(rc.transactionHash)) } : undefined });
 
-  const deliver = (file) => run('Sealing…', async () => {
+  const deliver = (file, pv) => run('Sealing…', async () => {
     need();
     if (file.size > 96 * 1024) throw new Error('Keep testnet deliveries under 96 KB: the ciphertext travels in calldata.');
     const [cKey, aKey] = await Promise.all([recipientOf(job.client), recipientOf(job.arbiter)]);
     const version = m.deliveries + 1;
     setBusy('Sealing with ML-KEM-1024…');
-    const d = await C.sealDelivery({ name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, { client: cKey, arbiter: aKey, self: C.recipientFromBytes(C.recipientBytes(keys)) }, ctx ? { ...ctx, version } : { jobId: Number(job.id), milestone: i, version });
-    setBusy('Signing the receipt (ML-DSA-87)…');
-    const sig = await W.signPq(await read('deliveryText', [job.id, BigInt(i), version, d.delivery, d.keyCommit]));
+    const d = await C.sealDelivery({ name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, { client: cKey, arbiter: aKey, self: C.recipientFromBytes(C.recipientBytes(keys)) }, ctx ? { ...ctx, version } : { jobId: Number(job.id), milestone: i, version }, pv);
+    setBusy('Signing the receipt (ML-DSA-87), checking it with QoreSign…');
+    const sig = await signChecked(W, await read('deliveryText', [job.id, BigInt(i), version, d.delivery, d.keyCommit]));
     setBusy('Publishing on QoreChain…');
     const rc = await sendTx(W, 'deliver', [job.id, BigInt(i), C.toHex(d.envelope), C.toHex(d.ciphertext), d.keyCommit, sig]);
     done('Delivered, sealed', rc, 'Your ML-DSA-87 receipt was verified on chain.');
@@ -145,12 +150,12 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
   const openWork = () => run('Unlocking…', async () => {
     need();
     const f = await C.openDelivery({ ...last.args, keyPart: released.args.keyPart, keys, ctx });
-    setOpened({ ...f, how: 'K1 from your ML-KEM key, K2 from the payment transaction' });
+    setOpened({ ...f, preview, how: 'K1 from your ML-KEM key, K2 from the payment transaction' });
   });
   const arbOpen = () => run('Opening…', async () => {
     need();
     const f = await C.openDelivery({ ...last.args, keyPart: C.openSealedK2(evidence.args.envelope, keys), keys, ctx });
-    setOpened({ ...f, how: 'K1 from your ML-KEM key, K2 sealed to you by the freelancer' });
+    setOpened({ ...f, preview, how: 'K1 from your ML-KEM key, K2 sealed to you by the freelancer' });
   });
   const peek = async () => { try { need(); await C.openDelivery({ ...last.args, keyPart: '0x' + '00'.repeat(32), keys, ctx }); } catch { setLocked(true); setTimeout(() => setLocked(false), 5200); } };
   const sendEvidence = () => run('Sealing to the arbiter…', async () => {
@@ -161,7 +166,7 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
   });
   const rule = () => run('Signing the ruling…', async () => {
     const b = bps[0] * 100;
-    const sig = await W.signPq(await read('rulingText', [job.id, BigInt(i), m.delivery, b]));
+    const sig = await signChecked(W, await read('rulingText', [job.id, BigInt(i), m.delivery, b]));
     const rc = await sendTx(W, 'rule', [job.id, BigInt(i), b, sig]);
     done('Ruling signed and verified', rc, `${bps[0]}% to the freelancer.`);
   });
@@ -193,6 +198,14 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
         {/* actions */}
         <div className="mt-6 space-y-3">
           {role === 'freelancer' && st === 'Open' && <DropZone onFile={deliver} busy={busy} version={m.deliveries + 1} />}
+          {preview && !['Open'].includes(st) && <SignedPreview p={preview} released={!!released} />}
+          {st === 'Disputed' && ruleBy > 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-sm">
+              <Clock className="h-4 w-4 text-violet-300" />
+              <span className="text-zinc-300">{now <= ruleBy ? <>The arbiter has <span className="font-mono text-violet-200">{fmtLeft(ruleBy - now)}</span> to rule. After that the client can take the milestone back in full and the work stays sealed.</> : 'The ruling deadline has passed. The client can take the milestone back; the arbiter can still rule until they do.'}</span>
+              {role === 'client' && now > ruleBy && <Button size="sm" variant="secondary" className="ml-auto" disabled={!!busy} onClick={() => run('Refunding…', async () => done('Refunded in full', await sendTx(W, 'refundUnruled', [job.id, BigInt(i)]), 'The arbiter never ruled, so the escrow came back to you.'))}><Undo2 /> Take it back</Button>}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {role === 'client' && st === 'Delivered' && left > 0 && <>
               <Button onClick={() => run('Accepting…', async () => done('Accepted', await sendTx(W, 'accept', [job.id, BigInt(i)]), 'The freelancer can now claim, which unlocks the work for you.'))} disabled={!!busy}><Check /> Accept</Button>
@@ -288,6 +301,9 @@ function OpenedFile({ f }) {
       <DialogTitle className="text-center">Unlocked</DialogTitle>
       <DialogDescription className="text-center">{f.how}.</DialogDescription>
       <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/30 p-3 text-sm"><span className="truncate font-medium">{f.name}</span><span className="text-muted-foreground">{f.bytes.length.toLocaleString()} B</span></div>
+      {f.preview && (f.preview.name === f.name && f.preview.size === f.bytes.length
+        ? <div className="flex items-center gap-2 text-xs text-jade-300"><CheckCircle2 className="h-4 w-4" /> Matches the preview the freelancer signed: same name, same size.</div>
+        : <div className="flex items-center gap-2 text-xs text-red-300"><X className="h-4 w-4" /> Does not match the signed preview ({f.preview.name}, {fmtBytes(f.preview.size)}). Tell the arbiter.</div>)}
       {isImg && <img src={url} alt={f.name} className="max-h-80 w-full rounded-xl object-contain" />}
       {isText && !isImg && <pre className="max-h-72 overflow-auto rounded-xl bg-black/40 p-4 font-mono text-xs text-zinc-300">{new TextDecoder().decode(f.bytes.slice(0, 6000))}</pre>}
       <Button asChild size="lg"><a href={url} download={f.name}><Download /> Download {f.name}</a></Button>
@@ -295,18 +311,62 @@ function OpenedFile({ f }) {
   );
 }
 
+function SignedPreview({ p, released }) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-black/20">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2.5 text-xs">
+        <span className="flex items-center gap-1.5 font-semibold text-zinc-200"><Eye className="h-3.5 w-3.5 text-gold-400" /> Preview signed by the freelancer</span>
+        <span className="text-muted-foreground">covered by the ML-DSA-87 receipt · public{released ? '' : ' · the files stay sealed'}</span>
+      </div>
+      <div className="flex flex-col gap-4 p-4 sm:flex-row">
+        {p.kind === 'image' && p.data?.startsWith('data:image/') && <img src={p.data} alt="" className="h-36 w-auto self-start rounded-lg ring-1 ring-white/10" />}
+        {p.kind === 'text' && <pre className="max-h-36 min-w-0 flex-1 overflow-hidden whitespace-pre-wrap rounded-lg bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-zinc-400">{p.data}{p.more ? `\n… ${p.more} more lines sealed` : ''}</pre>}
+        <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+          <div className="flex items-center gap-2"><FileText className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="truncate font-medium">{p.name}</span><span className="shrink-0 text-muted-foreground">{fmtBytes(p.size)}</span></div>
+          {p.note && <p className="text-zinc-300">{p.note}</p>}
+          {!released && <p className="text-xs text-muted-foreground">Enough to judge the delivery, not enough to use it. If what unlocks doesn’t match this, the signed receipt is your evidence.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Composer({ file, onSeal, onCancel }) {
+  const [note, setNote] = useState('');
+  const [detail, setDetail] = useState(true);
+  const [p, setP] = useState(null);
+  useEffect(() => { let on = true; buildPreview(file, { note, detail }).then((x) => on && setP(x)); return () => { on = false; }; }, [file, note, detail]);
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4 rounded-2xl border border-gold-500/25 bg-gold-500/[0.03] p-5">
+      <div>
+        <div className="font-semibold">What the client sees before paying</div>
+        <p className="mt-1 text-xs text-muted-foreground">This preview is public and signed with your delivery receipt. The file itself is sealed with ML-KEM-1024 and opens only when you’re paid.</p>
+      </div>
+      {p && <SignedPreview p={p} released={false} />}
+      <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} className="min-h-[70px]" placeholder="What’s inside, e.g. Logo in SVG and PNG, palette with hex codes, three colourways." />
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300"><input type="checkbox" checked={detail} onChange={(e) => setDetail(e.target.checked)} className="h-4 w-4 accent-[#F2B544]" /> Include a sample (watermarked thumbnail for images, first lines for text)</label>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => p && onSeal(p)} disabled={!p} data-act="seal"><Lock /> Seal and deliver</Button>
+        <Button variant="ghost" onClick={onCancel}>Choose another file</Button>
+      </div>
+    </motion.div>
+  );
+}
+
 function DropZone({ onFile, busy, version }) {
   const [over, setOver] = useState(false);
+  const [file, setFile] = useState(null);
   const input = useRef(null);
+  if (file && !busy) return <Composer file={file} onCancel={() => setFile(null)} onSeal={(p) => { const f = file; setFile(null); onFile(f, p); }} />;
   return (
     <div
       onDragOver={(e) => { e.preventDefault(); setOver(true); }}
       onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f && !busy) onFile(f); }}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f && !busy) setFile(f); }}
       onClick={() => !busy && input.current?.click()}
       className={cn('relative cursor-pointer overflow-hidden rounded-2xl border-2 border-dashed p-8 text-center transition', over ? 'border-gold-500 bg-gold-500/[0.06]' : 'border-white/15 hover:border-gold-500/50 hover:bg-white/[0.02]', busy && 'cursor-wait border-gold-500/60')}
     >
-      <input ref={input} type="file" data-act="deliver" className="hidden" onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) onFile(f); }} />
+      <input ref={input} type="file" data-act="deliver" className="hidden" onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) setFile(f); }} />
       {busy ? (
         <div className="flex flex-col items-center gap-3">
           <motion.div animate={{ rotate: 360 }} transition={{ duration: 2, repeat: Infinity, ease: 'linear' }} className="grid h-12 w-12 place-items-center rounded-full border-2 border-gold-500/30 border-t-gold-500" />

@@ -1,5 +1,5 @@
 import { Logo } from './Logo.jsx';
-import { ADDRESS, addrUrl } from '@/lib/chain.js';
+import { ADDRESS, addrUrl } from '@/lib/lite.js';
 export function Footer() {
   return (
     <footer className="mt-24 border-t border-white/[0.06]">

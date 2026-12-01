@@ -6,8 +6,7 @@ import { Badge } from '@/components/ui/badge.jsx';
 import { Card } from '@/components/ui/card.jsx';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion.jsx';
 import { SealVisual } from '@/components/SealVisual.jsx';
-import { ADDRESS, addrUrl, txUrl, read, DEPLOY, milestoneEvents, short } from '@/lib/chain.js';
-import { tryWithoutK1 } from '@/core.js';
+import { ADDRESS, addrUrl, txUrl, readLite as read, DEPLOY, short } from '@/lib/lite.js';
 import { useWallet } from '@/lib/wallet-context.jsx';
 import { go } from '@/lib/router.js';
 
@@ -132,6 +131,8 @@ export default function Landing() {
             ['The freelancer claiming a disputed milestone', 'BadState'],
             ['A stranger accepting someone else’s delivery', 'NotParty'],
             ['Claiming payment with a guessed key', 'WrongKey'],
+            ['The client grabbing a dispute back before the arbiter’s deadline', 'TooEarly'],
+            ['The freelancer claiming after the arbiter timed out', 'BadState'],
             ['Opening the work with everything public, after payment', 'AES-GCM fails'],
           ].map(([a, r], i) => (
             <motion.div key={a} {...fade} transition={{ ...fade.transition, delay: i * 0.04 }} className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3.5">
@@ -207,7 +208,9 @@ export default function Landing() {
         <Accordion type="single" collapsible className="mt-8">
           {[
             ['What stops the freelancer revealing a wrong K2?', 'The contract only pays if keccak256(K2) matches the commitment made at delivery. A guessed or wrong key is refused with WrongKey, which we tested on the live network.'],
-            ['What if the freelancer delivers garbage?', 'The client sees a hash-bound delivery and can ask for changes or dispute within the review window. The arbiter receives K2 sealed to their own ML-KEM key, opens the actual work and rules.'],
+            ['How can the client judge work they can’t open?', 'Each delivery carries a public preview the freelancer signs with the receipt: a small watermarked thumbnail, or the first lines of text, plus the file name, size and a note. Enough to judge it, not enough to use it. When the work unlocks, the app checks it against that signed preview.'],
+            ['What if the freelancer delivers garbage?', 'The client can ask for changes or dispute within the review window. The arbiter receives K2 sealed to their own ML-KEM key, opens the actual work and rules. The ruling is signed with ML-DSA-87 and verified by the contract.'],
+            ['What if the arbiter never rules?', 'The arbiter has two review windows. After that the client can take the milestone back in full, and the work stays sealed because K2 was never revealed. Nobody ends up with both the money and the work.'],
             ['What if the client just goes silent?', 'Once the review window passes, silence counts as acceptance and the freelancer can claim, which also unlocks the work for the client.'],
             ['Why is this "post-quantum"?', 'The key halves are protected with ML-KEM-1024 and every promise is signed with ML-DSA-87, both NIST standards built to resist quantum attacks. The encrypted work can sit in a public log for decades and stay closed.'],
             ['Does Sealwork see my files?', 'No. There is no server. Your browser seals and opens everything. The chain stores only ciphertext, hashes and signatures.'],
@@ -250,6 +253,7 @@ function HarvestDemo() {
       const pj = DEPLOY.proof;
       say(`$ harvest --contract ${short(ADDRESS)} --job ${pj.id}`, 'cmd');
       await sleep(400);
+      const [{ milestoneEvents }, { tryWithoutK1 }] = await Promise.all([import('@/lib/chain.js'), import('@/core.js')]);
       const evs = await milestoneEvents(BigInt(pj.id), pj.milestone);
       const d = evs.findLast((e) => e.name === 'Delivered');
       const r = evs.findLast((e) => e.name === 'KeyReleased');

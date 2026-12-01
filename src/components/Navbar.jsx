@@ -3,7 +3,7 @@ import { LogOut, Wallet } from 'lucide-react';
 import { Logo } from './Logo.jsx';
 import { Button } from './ui/button.jsx';
 import { useWallet } from '@/lib/wallet-context.jsx';
-import { short } from '@/lib/chain.js';
+import { short } from '@/lib/lite.js';
 import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
 

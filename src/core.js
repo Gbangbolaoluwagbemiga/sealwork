@@ -68,13 +68,14 @@ function unpackFields(u) {
  * @param to {client, arbiter, self}: recipient keys ({mlkemPublicKey, x25519PublicKey})
  * @param ctx {jobId, milestone, version}: bound into the AES associated data
  */
-export async function sealDelivery(file, to, ctx) {
+export async function sealDelivery(file, to, ctx, preview = null) {
   const k1 = random(32), k2 = random(32), iv = random(12);
   const ad = enc.encode(`sealwork|${ctx.jobId}|${ctx.milestone}|${ctx.version}`);
   const body = await (async () => { const k = await subtle.importKey('raw', ck(k1, k2), 'AES-GCM', false, ['encrypt']); return new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ad }, k, packFile(file))); })();
   const envK1 = seal({ chainId: CHAIN_ID, purpose: PURPOSE_K1, recipients: [to.client, to.arbiter, to.self], plaintext: k1 });
   const envK2self = seal({ chainId: CHAIN_ID, purpose: PURPOSE_K2, recipients: [to.self], plaintext: k2 });
-  const envelope = packFields([enc.encode('sealwork-env-v1'), envK1, envK2self]);
+  // the public preview rides in the envelope, so the delivery hash, and the freelancer's ML-DSA-87 receipt over it, cover it
+  const envelope = packFields([enc.encode('sealwork-env-v1'), envK1, envK2self, ...(preview ? [enc.encode(JSON.stringify(preview))] : [])]);
   const ciphertext = concat([iv, body]);
   const keyPart = bytesToHex(k2);
   return { envelope, ciphertext, keyPart, keyCommit: keccak256(keyPart), delivery: deliveryHash(envelope, ciphertext) };
@@ -83,9 +84,14 @@ export async function sealDelivery(file, to, ctx) {
 export function deliveryHash(envelope, ciphertext) { return keccak256(concat([keccak256(envelope), keccak256(ciphertext)])); }
 
 function parseEnvelope(envelope) {
-  const [tag, envK1, envK2self] = unpackFields(typeof envelope === 'string' ? hexToBytes(envelope) : envelope);
+  const [tag, envK1, envK2self, pv] = unpackFields(typeof envelope === 'string' ? hexToBytes(envelope) : envelope);
   if (dec.decode(tag) !== 'sealwork-env-v1') throw new Error('not a Sealwork envelope');
-  return { envK1, envK2self };
+  return { envK1, envK2self, pv };
+}
+
+/** the public preview the freelancer signed with the delivery: {name, type, size, note, kind: 'image'|'text'|'none', data} */
+export function previewOf(envelope) {
+  try { const { pv } = parseEnvelope(envelope); return pv ? JSON.parse(dec.decode(pv)) : null; } catch { return null; }
 }
 
 /** K1 as a recipient (client, arbiter or the freelancer) */

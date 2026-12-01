@@ -24,21 +24,7 @@ function classicalOf(r) {
   return typeof c === 'string' ? b64(c) : new Uint8Array(c);
 }
 
-export function hasQoreX() { return typeof window !== 'undefined' && !!window.qorex?.native; }
-
-/** QoreX injects after the page loads and announces itself over EIP-6963 (rdns network.qore.qorex). */
-export function detectQoreX(timeoutMs = 3000) {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined') return resolve(false);
-    let done = false;
-    const finish = (v) => { if (!done) { done = true; window.removeEventListener('eip6963:announceProvider', onAnnounce); clearInterval(poll); resolve(v); } };
-    const onAnnounce = (e) => { if (e.detail?.info?.rdns === 'network.qore.qorex' || /qorex/i.test(e.detail?.info?.name || '')) { window.__qorexEvm = e.detail.provider; if (hasQoreX()) finish(true); } };
-    window.addEventListener('eip6963:announceProvider', onAnnounce);
-    window.dispatchEvent(new Event('eip6963:requestProvider'));
-    const poll = setInterval(() => { if (hasQoreX()) finish(true); }, 150);
-    setTimeout(() => finish(hasQoreX() || !!window.__qorexEvm), timeoutMs);
-  });
-}
+export { hasQoreX, detectQoreX } from './lib/lite.js';
 
 export async function connectQoreX() {
   const q = window.qorex;

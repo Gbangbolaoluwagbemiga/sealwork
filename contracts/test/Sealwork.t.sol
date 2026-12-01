@@ -283,4 +283,52 @@ contract SealworkTest is Test {
         vm.expectRevert(Sealwork.NotParty.selector);
         sw.claim(id, 0, K2);
     }
+
+    function test_absentArbiterLetsClientReclaimAfterRulingWindow() public {
+        uint256 id = _job();
+        _deliver(id, 0);
+        vm.prank(client);
+        sw.dispute(id, 0, "files do not open");
+        assertEq(sw.ruleBy(id, 0), block.timestamp + 6 days);
+        vm.warp(block.timestamp + 6 days);
+        vm.prank(client);
+        vm.expectRevert(Sealwork.TooEarly.selector);
+        sw.refundUnruled(id, 0);
+        vm.warp(block.timestamp + 1);
+        vm.prank(dev);
+        vm.expectRevert(Sealwork.NotParty.selector);
+        sw.refundUnruled(id, 0);
+        uint256 c0 = client.balance;
+        vm.prank(client);
+        sw.refundUnruled(id, 0);
+        assertEq(client.balance - c0, 3 ether);
+        // K2 was never revealed, and the freelancer can no longer be paid for this milestone
+        vm.prank(dev);
+        vm.expectRevert(Sealwork.BadState.selector);
+        sw.claim(id, 0, K2);
+    }
+
+    function test_lateRulingStillWorksUntilClientReclaims() public {
+        uint256 id = _job();
+        bytes32 delivery = _deliver(id, 0);
+        vm.prank(client);
+        sw.dispute(id, 0, "colours are off");
+        vm.warp(block.timestamp + 10 days);
+        bytes memory sig = _sign(arb, bytes(sw.rulingText(id, 0, delivery, 10000)));
+        vm.prank(arb);
+        sw.rule(id, 0, 10000, sig);
+        vm.prank(client);
+        vm.expectRevert(Sealwork.BadState.selector);
+        sw.refundUnruled(id, 0);
+    }
+
+    function test_refundUnruledOnlyForDisputes() public {
+        uint256 id = _job();
+        _deliver(id, 0);
+        assertEq(sw.ruleBy(id, 0), 0);
+        vm.warp(block.timestamp + 30 days);
+        vm.prank(client);
+        vm.expectRevert(Sealwork.BadState.selector);
+        sw.refundUnruled(id, 0);
+    }
 }

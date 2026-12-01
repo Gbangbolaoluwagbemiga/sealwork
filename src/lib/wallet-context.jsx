@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { connectQoreX, connectPersona, detectQoreX, PERSONAS } from '../wallet.js';
-import { identity as loadIdentity } from './chain.js';
+import { detectQoreX } from './lite.js';
+// wallets and post-quantum crypto load on first connect, so the landing page stays light
+const heavy = () => Promise.all([import('../wallet.js'), import('./chain.js')]);
 
 const Ctx = createContext(null);
 export const useWallet = () => useContext(Ctx);
@@ -16,13 +17,14 @@ export function WalletProvider({ children }) {
 
   const refreshIdentity = useCallback(async (w = W, opts) => {
     if (!w) return setId(null);
-    try { setId(await loadIdentity(w, opts)); } catch (e) { setId({ error: e.message }); }
+    try { const [, chain] = await heavy(); setId(await chain.identity(w, opts)); } catch (e) { setId({ error: e.message }); }
   }, [W]);
 
   const connect = useCallback(async (kind) => {
     setConnecting(kind);
     try {
-      const w = kind === 'qorex' ? await connectQoreX() : await connectPersona(kind);
+      const [wallet] = await heavy();
+      const w = kind === 'qorex' ? await wallet.connectQoreX() : await wallet.connectPersona(kind);
       setW(w);
       setId(null);
       await refreshIdentity(w);
@@ -36,5 +38,5 @@ export function WalletProvider({ children }) {
 
   const disconnect = useCallback(() => { setW(null); setId(null); }, []);
 
-  return <Ctx.Provider value={{ W, id, qorex, connecting, connect, disconnect, refreshIdentity, personas: PERSONAS }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ W, id, qorex, connecting, connect, disconnect, refreshIdentity}}>{children}</Ctx.Provider>;
 }
