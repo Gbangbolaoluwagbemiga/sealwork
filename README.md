@@ -158,7 +158,7 @@ Attacks the contract refused on the live network:
 - **Arbiter panels.** A threshold of registered arbiters (for example 2 of 3), each receiving a sealed share of K2, so no single arbiter can see or leak the work alone.
 - **Arbiter reputation.** On-chain history of rulings, timeouts and fees, shown in the arbiter dropdown.
 - **Sign In With QoreChain.** Hybrid-signed sessions for off-chain extras like notifications and saved drafts. The escrow needs no sessions today, because every action is already a signed transaction.
-- **Large files.** Ciphertext in content-addressed storage with only its hash on chain. Today deliveries ride in calldata, which caps them at about 96 KB.
+- **Decentralised storage for large files.** Large ciphertexts already live off chain behind an on-chain hash (see below); next is moving them from Vercel Blob to content-addressed storage such as IPFS or Arweave.
 
 ## AI assistance (optional, advisory)
 
@@ -169,6 +169,18 @@ Three small helpers run in a Vercel serverless function (`api/ai.js`). The provi
 - **Preview check.** Compares a delivery's **public, signed preview** with the job's public brief and gives the client an advisory note: what to check once it unlocks, and questions to ask first.
 
 The AI sees only public text: the client's request, the public brief, and the preview's name, size, note and first lines. It never sees sealed files or keys, never signs, and cannot accept, pay, refund or rule. People do that, with their own post-quantum keys.
+
+## Large deliveries (up to 10 MB)
+
+Deliveries under about 90 KB keep their AES-256-GCM ciphertext in calldata. Larger ones, up to 10 MB, work like this:
+
+1. The browser seals the file exactly as before.
+2. The **ciphertext** is uploaded in parts of up to 3.5 MB to public storage (Vercel Blob, through `api/upload.js`).
+3. The chain stores a small manifest in its place: the part links, the total size and `keccak256` of the whole ciphertext.
+4. The delivery hash, and so the freelancer's ML-DSA-87 receipt, cover that manifest.
+5. When the work is opened, the app downloads the parts and refuses them if the hash doesn't match.
+
+The storage only ever holds ciphertext. K1 stays under ML-KEM-1024 and K2 stays committed until payment, so the harvest-now argument is unchanged. Tested live with a 5 MB file, byte-identical after unlocking.
 
 ## Threat model and limits
 

@@ -17,6 +17,7 @@ import { go } from '@/lib/router.js';
 import { cn } from '@/lib/utils';
 import { buildPreview, fmtBytes } from '@/lib/preview.js';
 import { askAI } from '@/lib/ai.js';
+import { DELIVERY_MAX, ONCHAIN_MAX, manifestOf, resolveCiphertext, sealedSize, storeCiphertext } from '@/lib/bigfile.js';
 import { ATTACH, isTrustedImage, splitPitch, uploadImage } from '@/lib/attach.js';
 
 const fmtLeft = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`);
@@ -192,7 +193,7 @@ function Stepper({ st, disputed }) {
 }
 
 const EVENT_UI = {
-  Delivered: { icon: FileLock2, c: 'text-gold-400', t: (a) => `Delivered v${a.version} · ${(a.ciphertext.length / 2 - 1).toLocaleString()} B sealed · receipt ML-DSA-87 verified` },
+  Delivered: { icon: FileLock2, c: 'text-gold-400', t: (a) => `Delivered v${a.version} · ${sealedSize(a.ciphertext).toLocaleString()} B sealed · receipt ML-DSA-87 verified` },
   ChangesRequested: { icon: Undo2, c: 'text-sky-300', t: (a) => `Changes requested: “${a.note}”` },
   Accepted: { icon: Check, c: 'text-jade-400', t: () => 'Accepted by the client' },
   Disputed: { icon: MessageSquareWarning, c: 'text-red-300', t: (a) => `Disputed: “${a.reason}”` },
@@ -231,15 +232,22 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
 
   const deliver = (file, pv) => run('Sealing…', async () => {
     need();
-    if (file.size > 96 * 1024) throw new Error('Keep testnet deliveries under 96 KB: the ciphertext travels in calldata.');
+    if (file.size > DELIVERY_MAX) throw new Error('Deliveries can be up to 10 MB. Zip or compress the files, or split them across milestones.');
     const [cKey, aKey] = await Promise.all([recipientOf(job.client), recipientOf(job.arbiter)]);
     const version = m.deliveries + 1;
     setBusy('Sealing with ML-KEM-1024…');
     const d = await C.sealDelivery({ name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, { client: cKey, arbiter: aKey, self: C.recipientFromBytes(C.recipientBytes(keys)) }, ctx ? { ...ctx, version } : { jobId: Number(job.id), milestone: i, version }, pv);
+    // big files: the sealed ciphertext goes to storage in parts, the chain keeps a manifest with its hash
+    let onChain = d.ciphertext, delivery = d.delivery;
+    if (d.ciphertext.length > ONCHAIN_MAX) {
+      const mb = (d.ciphertext.length / 1048576).toFixed(1);
+      onChain = await storeCiphertext(d.ciphertext, (p) => setBusy(`Uploading the sealed file · ${mb} MB · ${Math.round(p * 100)}%`));
+      delivery = C.deliveryHash(d.envelope, onChain);
+    }
     setBusy('Signing the receipt (ML-DSA-87), checking it with QoreSign…');
-    const sig = await signChecked(W, await read('deliveryText', [job.id, BigInt(i), version, d.delivery, d.keyCommit]));
+    const sig = await signChecked(W, await read('deliveryText', [job.id, BigInt(i), version, delivery, d.keyCommit]));
     setBusy('Publishing on QoreChain…');
-    const rc = await sendTx(W, 'deliver', [job.id, BigInt(i), C.toHex(d.envelope), C.toHex(d.ciphertext), d.keyCommit, sig]);
+    const rc = await sendTx(W, 'deliver', [job.id, BigInt(i), C.toHex(d.envelope), C.toHex(onChain), d.keyCommit, sig]);
     done('Delivered, sealed', rc, 'Your ML-DSA-87 receipt was verified on chain.');
   });
   const claim = () => run('Claiming…', async () => {
@@ -251,15 +259,15 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
   });
   const openWork = () => run('Unlocking…', async () => {
     need();
-    const f = await C.openDelivery({ ...last.args, keyPart: released.args.keyPart, keys, ctx });
+    const f = await C.openDelivery({ ...last.args, ciphertext: await resolveCiphertext(last.args.ciphertext), keyPart: released.args.keyPart, keys, ctx });
     setOpened({ ...f, preview, how: 'K1 from your ML-KEM key, K2 from the payment transaction' });
   });
   const arbOpen = () => run('Opening…', async () => {
     need();
-    const f = await C.openDelivery({ ...last.args, keyPart: C.openSealedK2(evidence.args.envelope, keys), keys, ctx });
+    const f = await C.openDelivery({ ...last.args, ciphertext: await resolveCiphertext(last.args.ciphertext), keyPart: C.openSealedK2(evidence.args.envelope, keys), keys, ctx });
     setOpened({ ...f, preview, how: 'K1 from your ML-KEM key, K2 sealed to you by the freelancer' });
   });
-  const peek = async () => { try { need(); await C.openDelivery({ ...last.args, keyPart: '0x' + '00'.repeat(32), keys, ctx }); } catch { setLocked(true); setTimeout(() => setLocked(false), 5200); } };
+  const peek = async () => { try { need(); await C.openDelivery({ ...last.args, ciphertext: await resolveCiphertext(last.args.ciphertext), keyPart: '0x' + '00'.repeat(32), keys, ctx }); } catch { setLocked(true); setTimeout(() => setLocked(false), 5200); } };
   const sendEvidence = () => run('Sealing to the arbiter…', async () => {
     need();
     const env = C.sealK2To(C.openOwnK2(last.args.envelope, keys), await recipientOf(job.arbiter));
@@ -350,7 +358,7 @@ function Milestone({ job, i, m, evs, role, label, keys, reload, W }) {
                 <AccordionTrigger className="py-3 text-sm text-muted-foreground"><span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-jade-400" /> What is on chain for this delivery</span></AccordionTrigger>
                 <AccordionContent>
                   <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[140px_1fr]">
-                    <dt className="text-muted-foreground">Ciphertext</dt><dd>{(last.args.ciphertext.length / 2 - 1).toLocaleString()} bytes of AES-256-GCM in the public event log</dd>
+                    <dt className="text-muted-foreground">Ciphertext</dt><dd>{manifestOf(last.args.ciphertext) ? <>{sealedSize(last.args.ciphertext).toLocaleString()} bytes of AES-256-GCM in public storage; its keccak256 hash and part links are in the event log</> : <>{sealedSize(last.args.ciphertext).toLocaleString()} bytes of AES-256-GCM in the public event log</>}</dd>
                     <dt className="text-muted-foreground">K1</dt><dd>sealed with ML-KEM-1024 + X25519 to client, arbiter and freelancer ({(last.args.envelope.length / 2 - 1).toLocaleString()} B)</dd>
                     <dt className="text-muted-foreground">K2</dt><dd>{released ? <>revealed at payment: <span className="hex">{released.args.keyPart.slice(0, 22)}…</span> (useless without K1)</> : <>committed: <span className="hex">{last.args.keyCommit.slice(0, 22)}…</span></>}</dd>
                     <dt className="text-muted-foreground">Receipt</dt><dd>ML-DSA-87 signature over “Sealwork: I deliver job {String(job.id)} milestone {i} version {String(last.args.version)}: {last.args.delivery.slice(0, 10)}…”, checked by precompile 0x0a01 against the freelancer’s registered key</dd>
@@ -505,7 +513,7 @@ function DropZone({ onFile, busy, version }) {
         <div className="flex flex-col items-center gap-2">
           <FileUp className="h-8 w-8 text-gold-400" strokeWidth={1.5} />
           <div className="font-semibold">Drop the work here{version > 1 ? ` (version ${version})` : ''}</div>
-          <div className="text-xs text-muted-foreground">or click to choose a file · up to 96 KB on testnet · sealed with ML-KEM-1024 before it leaves your browser</div>
+          <div className="text-xs text-muted-foreground">or click to choose a file · up to 10 MB · sealed with ML-KEM-1024 before it leaves your browser</div>
         </div>
       )}
     </div>
