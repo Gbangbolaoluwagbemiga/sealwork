@@ -1,24 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sealwork</title>
-  <meta name="description" content="Post-quantum escrow for digital work on QoreChain: payment and the key to the work change hands in one transaction.">
+  <title>Sealwork · Post-quantum escrow for digital work</title>
+  <meta name="description" content="Escrow where getting paid is what unlocks the work. ML-KEM-1024 sealed deliveries and ML-DSA-87 receipts verified on QoreChain.">
+  <meta property="og:title" content="Sealwork · Get paid the moment they unlock it">
+  <meta property="og:description" content="Post-quantum escrow for digital work on QoreChain.">
+  <meta property="og:image" content="/cover.png">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/src/style.css">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet">
 </head>
 <body>
-  <header>
-    <a href="#/" class="logo"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="7" width="26" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4 9l12 9 12-9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="19" r="4.2" fill="var(--accent)"/></svg>Sealwork</a>
-    <span class="net">QoreChain testnet</span>
-    <div id="who"></div>
-  </header>
-  <main id="app"></main>
-  <div id="toasts"></div>
-  <footer>Post-quantum escrow on QoreChain · ML-KEM-1024 · ML-DSA-87 · <a href="https://github.com/Gbangbolaoluwagbemiga/sealwork" target="_blank" rel="noopener">Source</a></footer>
-  <script type="module" src="/src/app.js"></script>
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

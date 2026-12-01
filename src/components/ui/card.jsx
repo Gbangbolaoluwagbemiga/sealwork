@@ -1,0 +1,10 @@
+import * as React from 'react';
+import { cn } from '@/lib/utils';
+const Card = React.forwardRef(({ className, ...p }, ref) => <div ref={ref} className={cn('rounded-2xl border border-white/[0.08] bg-card/80 backdrop-blur-xl text-card-foreground shadow-[0_1px_0_0_rgba(255,255,255,.04)_inset,0_20px_60px_-30px_rgba(0,0,0,.8)]', className)} {...p} />);
+const CardHeader = React.forwardRef(({ className, ...p }, ref) => <div ref={ref} className={cn('flex flex-col gap-1.5 p-6', className)} {...p} />);
+const CardTitle = React.forwardRef(({ className, ...p }, ref) => <h3 ref={ref} className={cn('font-semibold leading-none tracking-tight', className)} {...p} />);
+const CardDescription = React.forwardRef(({ className, ...p }, ref) => <p ref={ref} className={cn('text-sm text-muted-foreground', className)} {...p} />);
+const CardContent = React.forwardRef(({ className, ...p }, ref) => <div ref={ref} className={cn('p-6 pt-0', className)} {...p} />);
+const CardFooter = React.forwardRef(({ className, ...p }, ref) => <div ref={ref} className={cn('flex items-center p-6 pt-0', className)} {...p} />);
+Card.displayName = 'Card';
+export { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter };

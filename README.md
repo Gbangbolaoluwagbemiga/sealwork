@@ -118,7 +118,8 @@ Layout:
 - `src/core.js`: delivery sealing (QoreSeal, AES-GCM, SHAKE-256), shared by the app and the scripts.
 - `src/net.js`: QoreChain helpers: PQC and KEM registration, scoped EVM windows, ML-DSA signing.
 - `src/wallet.js`: QoreX (`signArbitrary` for ML-DSA-87, EIP-1193 for the EVM lane) and the demo personas.
-- `src/app.js`: the app.
+- `src/pages/`, `src/components/`: the app (React 18, Tailwind, shadcn/ui components on Radix, Framer Motion).
+- `src/lib/chain.js`: contract reads, block-indexed event lookups and key binding.
 - `scripts/e2e.mjs`: the live run behind `e2e-report.md`.
 
 ### Design notes
@@ -137,6 +138,6 @@ Built on QoreChain's open-source kits:
 - `@qorechain/qoreseal`
 - `@qorechain/qoresign`
 
-Also uses viem, Vite and Foundry (forge-std). Built with AI assistance; see [AI_USAGE.md](AI_USAGE.md).
+Also uses viem, React, Tailwind CSS, shadcn/ui (Radix primitives), Framer Motion, lucide icons, Sonner, Vite and Foundry (forge-std). Built with AI assistance; see [AI_USAGE.md](AI_USAGE.md).
 
 MIT licence.

@@ -24,17 +24,33 @@ function classicalOf(r) {
   return typeof c === 'string' ? b64(c) : new Uint8Array(c);
 }
 
-export function hasQoreX() { return typeof window !== 'undefined' && !!window.qorex?.evm && !!window.qorex?.native; }
+export function hasQoreX() { return typeof window !== 'undefined' && !!window.qorex?.native; }
+
+/** QoreX injects after the page loads and announces itself over EIP-6963 (rdns network.qore.qorex). */
+export function detectQoreX(timeoutMs = 3000) {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') return resolve(false);
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; window.removeEventListener('eip6963:announceProvider', onAnnounce); clearInterval(poll); resolve(v); } };
+    const onAnnounce = (e) => { if (e.detail?.info?.rdns === 'network.qore.qorex' || /qorex/i.test(e.detail?.info?.name || '')) { window.__qorexEvm = e.detail.provider; if (hasQoreX()) finish(true); } };
+    window.addEventListener('eip6963:announceProvider', onAnnounce);
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+    const poll = setInterval(() => { if (hasQoreX()) finish(true); }, 150);
+    setTimeout(() => finish(hasQoreX() || !!window.__qorexEvm), timeoutMs);
+  });
+}
 
 export async function connectQoreX() {
   const q = window.qorex;
-  if (!q) throw new Error('QoreX is not installed');
+  if (!q?.native) throw new Error('QoreX is not available. Unlock it, switch it to Testnet, and reload the page.');
+  const evmProvider = q.evm || window.__qorexEvm;
+  if (!evmProvider) throw new Error('QoreX did not expose its EVM provider.');
   await q.native.enable(CHAIN_ID);
   const key = await q.native.getKey(CHAIN_ID);
   const qor = key.bech32Address;
-  const [evm] = await q.evm.request({ method: 'eth_requestAccounts' });
-  try { await q.evm.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }); } catch { /* QoreX picks the lane itself */ }
-  const wc = createWalletClient({ chain: qore, transport: custom(q.evm), account: evm });
+  const [evm] = await evmProvider.request({ method: 'eth_requestAccounts' });
+  try { await evmProvider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2648' }] }); } catch { /* QoreX picks the lane itself */ }
+  const wc = createWalletClient({ chain: qore, transport: custom(evmProvider), account: evm });
   return {
     kind: 'qorex', name: key.name || 'QoreX', evm, qor,
     async signPq(text) { return pqSignatureOf(await q.native.signArbitrary(CHAIN_ID, qor, text)); },

@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 222 18% 5%; --foreground: 220 20% 93%;
+    --card: 222 16% 8%; --card-foreground: 220 20% 93%;
+    --popover: 222 16% 9%; --popover-foreground: 220 20% 93%;
+    --primary: 39 87% 61%; --primary-foreground: 40 60% 6%;
+    --secondary: 222 14% 13%; --secondary-foreground: 220 20% 93%;
+    --muted: 222 14% 13%; --muted-foreground: 220 9% 60%;
+    --accent: 222 14% 14%; --accent-foreground: 220 20% 93%;
+    --destructive: 0 84% 60%; --destructive-foreground: 0 0% 98%;
+    --border: 222 12% 16%; --input: 222 12% 16%; --ring: 39 87% 61%;
+    --radius: 0.9rem;
+    color-scheme: dark;
+  }
+  * { @apply border-border; }
+  html { scroll-behavior: smooth; }
+  body { @apply bg-background text-foreground antialiased; font-feature-settings: 'cv11', 'ss01'; }
+  ::selection { background: rgba(242, 181, 68, .35); }
+}
+
+@layer utilities {
+  .text-gradient { background: linear-gradient(100deg, #ffe3a3 0%, #f2b544 45%, #e08a1e 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .grid-bg { background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 56px 56px; mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%); }
+  .glow { box-shadow: 0 0 0 1px rgba(242,181,68,.25), 0 30px 80px -20px rgba(242,181,68,.35); }
+  .shimmer-text { background: linear-gradient(90deg, rgba(255,255,255,.55) 0%, #fff 50%, rgba(255,255,255,.55) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 3s linear infinite; }
+  .hex { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+}
