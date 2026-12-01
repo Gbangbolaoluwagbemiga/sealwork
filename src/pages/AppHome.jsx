@@ -24,7 +24,9 @@ export default function AppHome() {
 }
 
 function Connect() {
-  const { connect, qorex, connecting } = useWallet();
+  const { connect, qorex, connecting, redetect } = useWallet();
+  const [checking, setChecking] = useState(false);
+  const retry = async () => { setChecking(true); const ok = await redetect(); setChecking(false); if (!ok) toast.error('Still no QoreX here', { description: 'Unlock QoreX, check it is installed in this browser profile, then try again. You can also reload the page.' }); };
   return (
     <div className="container max-w-5xl py-16">
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="text-center">
@@ -36,9 +38,9 @@ function Connect() {
         <Card className="mx-auto mt-10 flex max-w-2xl flex-col items-center justify-between gap-4 p-6 sm:flex-row">
           <div className="flex items-center gap-4">
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-sky-400/10 ring-1 ring-sky-400/30"><Wallet className="h-6 w-6 text-sky-300" /></span>
-            <div><div className="font-semibold">QoreX wallet</div><div className="text-sm text-muted-foreground">{qorex ? 'Detected. Switch it to Testnet first.' : 'Not detected in this browser.'}</div></div>
+            <div><div className="font-semibold">QoreX wallet</div><div className="text-sm text-muted-foreground">{qorex ? 'Detected. Switch it to Testnet first.' : 'Not detected yet. Unlock it, or check it’s installed in this browser profile.'}</div></div>
           </div>
-          {qorex ? <Button onClick={() => connect('qorex')} disabled={!!connecting}>{connecting === 'qorex' ? <Loader2 className="animate-spin" /> : <Wallet />} Connect QoreX</Button> : <Button variant="secondary" asChild><a href="https://docs.qorechain.io/qorex" target="_blank" rel="noreferrer">Get QoreX</a></Button>}
+          {qorex ? <Button onClick={() => connect('qorex')} disabled={!!connecting}>{connecting === 'qorex' ? <Loader2 className="animate-spin" /> : <Wallet />} Connect QoreX</Button> : <div className="flex gap-2"><Button variant="secondary" onClick={retry} disabled={checking}>{checking ? <Loader2 className="animate-spin" /> : <RefreshCw />} Try again</Button><Button variant="ghost" asChild><a href="https://docs.qorechain.io/qorex" target="_blank" rel="noreferrer">Get QoreX</a></Button></div>}
         </Card>
       </motion.div>
       <div className="my-10 flex items-center gap-4 text-xs uppercase tracking-widest text-muted-foreground"><span className="h-px flex-1 bg-white/10" />or play a persona<span className="h-px flex-1 bg-white/10" /></div>

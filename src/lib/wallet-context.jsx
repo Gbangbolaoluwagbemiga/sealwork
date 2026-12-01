@@ -13,7 +13,19 @@ export function WalletProvider({ children }) {
   const [qorex, setQorex] = useState(false);
   const [connecting, setConnecting] = useState(null);
 
-  useEffect(() => { detectQoreX(4000).then(setQorex); }, []);
+  // QoreX can inject late (locked, slow start, opened after the page): keep watching instead of checking once
+  const redetect = useCallback(() => detectQoreX(4000).then((v) => { if (v) setQorex(true); return v; }), []);
+  useEffect(() => {
+    redetect();
+    const onAnnounce = (e) => { if (e.detail?.info?.rdns === 'network.qore.qorex' || /qorex/i.test(e.detail?.info?.name || '')) { window.__qorexEvm = e.detail.provider; setQorex(true); } };
+    const onFocus = () => { if (document.visibilityState !== 'hidden') redetect(); };
+    window.addEventListener('eip6963:announceProvider', onAnnounce);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    const poll = setInterval(() => { if (window.qorex?.native) { setQorex(true); clearInterval(poll); } }, 1000);
+    const stop = setTimeout(() => clearInterval(poll), 60000);
+    return () => { window.removeEventListener('eip6963:announceProvider', onAnnounce); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); clearInterval(poll); clearTimeout(stop); };
+  }, [redetect]);
 
   const refreshIdentity = useCallback(async (w = W, opts) => {
     if (!w) return setId(null);
@@ -38,5 +50,5 @@ export function WalletProvider({ children }) {
 
   const disconnect = useCallback(() => { setW(null); setId(null); }, []);
 
-  return <Ctx.Provider value={{ W, id, qorex, connecting, connect, disconnect, refreshIdentity}}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ W, id, qorex, connecting, connect, disconnect, refreshIdentity, redetect }}>{children}</Ctx.Provider>;
 }
