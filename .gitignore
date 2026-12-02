@@ -8,3 +8,4 @@ dist/
 
 video/out/
 video/build/
+video/voice/*.wav

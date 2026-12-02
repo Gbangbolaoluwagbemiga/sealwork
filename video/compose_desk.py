@@ -1,7 +1,7 @@
 # Desktop edition: the landing page full screen, then Ada's and Tunde's browser windows, captions under the window.
 #   python3 video/voice.py          (re-run after dropping your own recordings into video/voice/<ID>.wav)
 #   <venv>/bin/python video/compose.py
-# Output: video/out/sealwork-demo.mp4 (1920x1080, 30 fps, exported at 1.2x speed)
+# Output: video/out/sealwork-demo.mp4 (1920x1080, 30 fps, exported at 1.25x speed)
 import json, os, subprocess, html
 from playwright.sync_api import sync_playwright
 
@@ -57,7 +57,7 @@ for k, fx in FIX.items():
         if fx.get('nocuts'): REC[k]['cuts'] = []
 WIN = {l['id']: l.get('win') for l in SCRIPT['lines']}
 EXE = os.environ.get('CHROME')
-SPEED = 1.2
+SPEED = 1.25
 LEAD = 0.25
 WX, WY, WW, WH, TB = 200, 24, 1520, 855, 46   # window content 1520x855 (1440x810 scaled), title bar 46 px
 
@@ -126,7 +126,7 @@ def scene(k, src, sc, phone):
     segs = segments(sc)
     raw = sum(b - a for a, b in segs)
     # where the action runs well past the line, play it a little faster (never more than 1.7x) to keep the pace human
-    k_speed = min(1.7, raw / (DUR[k] + LEAD + 1.6)) if raw > DUR[k] + LEAD + 2.2 else 1.0
+    k_speed = min(2.0, raw / (DUR[k] + LEAD + 1.6)) if raw > DUR[k] + LEAD + 2.2 else 1.0
     vlen = raw / k_speed
     T = max(vlen, DUR[k] + LEAD + 0.45)
     parts = ''.join(f'[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[s{i}];' for i, (a, b) in enumerate(segs))
@@ -149,7 +149,7 @@ last = SCRIPT['lines'][-1]['id']
 T = DUR[last] + LEAD + 1.6
 if WIN.get(last) == 'card': ff('-loop', '1', '-i', f'{C}/closing.png', '-i', f'{B}/voice/{last}.wav', '-filter_complex', f'[0:v]fps=30,fade=t=in:st=0:d=0.6,fade=t=out:st={T - 0.8:.3f}:d=0.8,format=yuv420p[out];[1:a]adelay={int(LEAD * 1000)}|{int(LEAD * 1000)},apad,atrim=duration={T:.3f}[au]', '-map', '[out]', '-map', '[au]', '-t', f'{T:.3f}', '-r', '30', '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', f'{S}/{last}.mp4')
 
-# ---------------------------------------------------------------- join, then 1.2x
+# ---------------------------------------------------------------- join, then 1.25x
 order = [l['id'] for l in SCRIPT['lines']]
 open(f'{S}/list.txt', 'w').write(''.join(f"file '{S}/{k}.mp4'\n" for k in order))
 ff('-f', 'concat', '-safe', '0', '-i', f'{S}/list.txt', '-c', 'copy', f'{B}/dfull.mp4')
