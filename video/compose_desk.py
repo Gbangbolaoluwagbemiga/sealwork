@@ -122,7 +122,22 @@ def segments(sc):
     if sc['end'] > t: segs.append((t, sc['end']))
     return segs
 
+def loading_spans(src, a, b):
+    """stretches where the window shows an almost empty page (a route or job still loading): cut, so pages snap in"""
+    import statistics
+    raw = subprocess.run(['ffmpeg', '-loglevel', 'error', '-ss', f'{a:.3f}', '-to', f'{b:.3f}', '-i', src, '-vf', 'fps=10,crop=iw*0.7:ih*0.62:iw*0.15:ih*0.2,scale=64:30,format=gray', '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout
+    n, out, st = 64 * 30, [], None
+    frames = [raw[i * n:(i + 1) * n] for i in range(len(raw) // n)]
+    for i, f in enumerate(frames + [None]):
+        low = f is not None and statistics.pstdev(f) < 6
+        if low and st is None: st = i
+        if not low and st is not None:
+            if i - st >= 2: out.append((a + st / 10 - 0.05, a + i / 10 + 0.05))
+            st = None
+    return out
+
 def scene(k, src, sc, phone):
+    if phone: sc = dict(sc, cuts=list(sc['cuts']) + loading_spans(src, sc['start'], sc['end']))
     segs = segments(sc)
     raw = sum(b - a for a, b in segs)
     # where the action runs well past the line, play it a little faster (never more than 1.7x) to keep the pace human
@@ -132,14 +147,14 @@ def scene(k, src, sc, phone):
     parts = ''.join(f'[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[s{i}];' for i, (a, b) in enumerate(segs))
     cat = ''.join(f'[s{i}]' for i in range(len(segs))) + f'concat=n={len(segs)}:v=1:a=0,setpts=PTS/{k_speed:.4f},fps=30,tpad=stop_mode=clone:stop_duration={T - vlen + 0.1:.3f},trim=duration={T:.3f}'
     if phone:
-        fc = f'{parts}{cat},scale={WW}:{WH}:flags=lanczos[v];[1:v][v]overlay={WX}:{WY + TB},fade=t=in:st=0:d=0.35,fade=t=out:st={T - 0.35:.3f}:d=0.35,format=yuv420p[out]'
+        fc = f'{parts}{cat},scale={WW}:{WH}:flags=lanczos[v];[1:v][v]overlay={WX}:{WY + TB},format=yuv420p[out]'
         inputs = ['-i', src, '-loop', '1', '-i', f'{C}/{k}.png']
         an = 2
     else:
-        fc = f'{parts}{cat},scale=1920:1080[v];[v][1:v]overlay=0:0,fade=t=in:st=0:d=0.35,fade=t=out:st={T - 0.35:.3f}:d=0.35,format=yuv420p[out]'
+        fc = f'{parts}{cat},scale=1920:1080[v];[v][1:v]overlay=0:0,format=yuv420p[out]'
         inputs = ['-i', src, '-loop', '1', '-i', f'{C}/{k}.png']
         an = 2
-    fc += f';[{an}:a]adelay={int(LEAD * 1000)}|{int(LEAD * 1000)},apad,atrim=duration={T:.3f},afade=t=out:st={T - 0.3:.3f}:d=0.3[au]'
+    fc += f';[{an}:a]adelay={int(LEAD * 1000)}|{int(LEAD * 1000)},apad,atrim=duration={T:.3f}[au]'
     ff(*inputs, '-i', f'{B}/voice/{k}.wav', '-filter_complex', fc, '-map', '[out]', '-map', '[au]', '-t', f'{T:.3f}', '-r', '30', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', f'{S}/{k}.mp4')
     print(f'{k}: video {vlen:5.1f}s (x{k_speed:.2f}, cut {sc["end"] - sc["start"] - raw:4.1f}s of waiting), voice {DUR[k]:4.1f}s, scene {T:4.1f}s', flush=True)
 
@@ -150,9 +165,24 @@ T = DUR[last] + LEAD + 1.6
 if WIN.get(last) == 'card': ff('-loop', '1', '-i', f'{C}/closing.png', '-i', f'{B}/voice/{last}.wav', '-filter_complex', f'[0:v]fps=30,fade=t=in:st=0:d=0.6,fade=t=out:st={T - 0.8:.3f}:d=0.8,format=yuv420p[out];[1:a]adelay={int(LEAD * 1000)}|{int(LEAD * 1000)},apad,atrim=duration={T:.3f}[au]', '-map', '[out]', '-map', '[au]', '-t', f'{T:.3f}', '-r', '30', '-c:v', 'libx264', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', f'{S}/{last}.mp4')
 
 # ---------------------------------------------------------------- join, then 1.25x
-order = [l['id'] for l in SCRIPT['lines']]
-open(f'{S}/list.txt', 'w').write(''.join(f"file '{S}/{k}.mp4'\n" for k in order))
-ff('-f', 'concat', '-safe', '0', '-i', f'{S}/list.txt', '-c', 'copy', f'{B}/dfull.mp4')
-ff('-i', f'{B}/dfull.mp4', '-filter_complex', f'[0:v]setpts=PTS/{SPEED},fps=30[v];[0:a]atempo={SPEED}[a]', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', f'{ROOT}/out/sealwork-demo-desktop.mp4')
+order = [l['id'] for l in SCRIPT['lines'] if os.path.exists(f'{S}/{l["id"]}.mp4')]
+# join with overlapping transitions instead of dips to black: a quick dissolve inside the same window (the frame stays,
+# the content changes), a sideways slide when we switch windows (like changing desktops). Overlaps only shorten it.
+def dur(f): return float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).decode())
+lens = [dur(f'{S}/{k}.mp4') for k in order]
+inputs, vf, af, t = [], [], [], lens[0]
+for k in order: inputs += ['-i', f'{S}/{k}.mp4']
+prev_v, prev_a = '[0:v]', '[0:a]'
+for i in range(1, len(order)):
+    a, b = WIN.get(order[i - 1]), WIN.get(order[i])
+    same = a == b
+    tr, d = ('fade', 0.2) if same else (('slideleft' if b == 'tunde' or a == 'desk' else 'slideright'), 0.45)
+    off = t - d
+    vf.append(f'{prev_v}[{i}:v]xfade=transition={tr}:duration={d}:offset={off:.3f}[v{i}]')
+    af.append(f'{prev_a}[{i}:a]acrossfade=d={d}:c1=tri:c2=tri[a{i}]')
+    prev_v, prev_a = f'[v{i}]', f'[a{i}]'
+    t = off + lens[i]
+fc = ';'.join(vf + af) + f';{prev_v}fade=t=in:st=0:d=0.4,fade=t=out:st={t - 0.6:.3f}:d=0.6,setpts=PTS/{SPEED},fps=30[vo];{prev_a}afade=t=out:st={t - 0.6:.3f}:d=0.6,atempo={SPEED}[ao]'
+ff(*inputs, '-filter_complex', fc, '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', f'{ROOT}/out/sealwork-demo-desktop.mp4')
 d = float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f'{ROOT}/out/sealwork-demo-desktop.mp4']).decode())
 print(f'video/out/sealwork-demo-desktop.mp4  {d:.1f}s at {SPEED}x')
