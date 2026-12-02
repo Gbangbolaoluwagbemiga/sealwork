@@ -2,7 +2,7 @@
 
 ![Sealwork](docs/cover.png)
 
-[![CI](https://github.com/Gbangbolaoluwagbemiga/sealwork/actions/workflows/ci.yml/badge.svg)](https://github.com/Gbangbolaoluwagbemiga/sealwork/actions/workflows/ci.yml) ![Foundry tests](https://img.shields.io/badge/foundry_tests-23_passing-2ea44f) ![Network](https://img.shields.io/badge/QoreChain-testnet_9800-F2B544) ![License](https://img.shields.io/badge/license-MIT-blue)
+[![Built on QoreChain](https://build.qorechain.io/badge/sealwork.svg)](https://build.qorechain.io/p/sealwork) [![CI](https://github.com/Gbangbolaoluwagbemiga/sealwork/actions/workflows/ci.yml/badge.svg)](https://github.com/Gbangbolaoluwagbemiga/sealwork/actions/workflows/ci.yml) ![Foundry tests](https://img.shields.io/badge/foundry_tests-23_passing-2ea44f) ![Network](https://img.shields.io/badge/QoreChain-testnet_9800-F2B544) ![License](https://img.shields.io/badge/license-MIT-blue)
 
 **Post-quantum escrow where getting paid is what unlocks the work.**
 
@@ -10,6 +10,7 @@ Built for QoreChain's *Build Before Q-Day* fest, Encrypted Apps category. It run
 
 - **Demo video (2:54):** https://youtu.be/0GDLn38Q8do
 - **Live app:** https://sealwork-pq.vercel.app. Try it as *Ada (client)*, *Tunde (designer)* and *Ngozi (arbiter)* without a wallet, or connect QoreX.
+- **Project page:** https://build.qorechain.io/p/sealwork
 - **Contract:** [`0x25909cf7ca5ccbc5c5fb86e5fc15d2ee21ecbee4`](https://explore.qore.network/address/0x25909cf7ca5ccbc5c5fb86e5fc15d2ee21ecbee4)
 - **Every step, on chain:** [e2e-report.md](e2e-report.md)
 
