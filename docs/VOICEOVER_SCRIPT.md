@@ -34,8 +34,7 @@ Each scene stretches to fit your line, so you don't need to match the timings ex
 | L14 | Unlocked window: match check, the file, Download | And Ada's files open. Her browser joins the two key halves, checks the file matches the preview Tunde signed, same name, same size, and she downloads the real work. | 10.9s |
 | L14b | Ada rates Tunde: stars, public comment, sealed private note | Then Ada rates Tunde. The stars and comment are public, and her honest feedback goes in a private note, sealed so only Tunde can read it. The rating is signed with her post-quantum key, so it can't be faked. | 11s |
 | L14c | Tunde's window: he opens the private note | In Tunde's window, only he can open that note, with his ML-KEM key. Everyone else, Sealwork included, just sees that a note exists. | 8s |
-| L15 | Q-Day attacks, all refused | And on Q-Day? We assume classical keys are broken, and attack the live contract: forged deliveries, forged rulings, a replayed signature, a harvested file. Every attack is refused. | 12.8s |
-| L16 | Closing card | Sealwork. Fair, quantum-safe payment for digital work. Get paid the moment they unlock it. Thank you for watching. | 7.6s |
+| L15 | Q-Day attacks, all refused, then sign-off | And on Q-Day? We assume classical keys are broken, and attack the live contract: forged deliveries, forged rulings, a replayed signature, a harvested file. Every attack is refused. This is Sealwork. Thank you for watching. | 15s |
 
 Your name in L01 is pronounced *Oh-loo-wah-gbeh-mee-gah*. The Mac voice only approximates it.
 
