@@ -8,6 +8,7 @@
 
 Built for QoreChain's *Build Before Q-Day* fest, Encrypted Apps category. It runs on the QoreChain testnet (`qorechain-diana`, EVM chain 9800).
 
+- **Demo video (2:54):** https://youtu.be/0GDLn38Q8do
 - **Live app:** https://sealwork-pq.vercel.app. Try it as *Ada (client)*, *Tunde (designer)* and *Ngozi (arbiter)* without a wallet, or connect QoreX.
 - **Contract:** [`0x25909cf7ca5ccbc5c5fb86e5fc15d2ee21ecbee4`](https://explore.qore.network/address/0x25909cf7ca5ccbc5c5fb86e5fc15d2ee21ecbee4)
 - **Every step, on chain:** [e2e-report.md](e2e-report.md)
